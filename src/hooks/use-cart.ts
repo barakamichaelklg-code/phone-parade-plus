@@ -52,7 +52,7 @@ export function useCart() {
 
   const updateItem = useMutation({
     mutationFn: async ({ id, quantity, saved }: { id: string; quantity?: number; saved?: boolean }) => {
-      const patch: Record<string, unknown> = {};
+      const patch: { quantity?: number; saved_for_later?: boolean } = {};
       if (quantity !== undefined) patch.quantity = quantity;
       if (saved !== undefined) patch.saved_for_later = saved;
       const { error } = await supabase.from("cart_items").update(patch).eq("id", id);
