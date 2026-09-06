@@ -92,7 +92,9 @@ export async function fetchProducts(filters: CatalogFilters & { shopId?: string;
 export async function fetchProductBySlug(slug: string) {
   const { data, error } = await supabase
     .from("products")
-    .select(PRODUCT_SELECT + ", sku, dimensions, weight_g, video_url, views_count")
+    .select(
+      "id, title, slug, description, price, compare_at_price, currency, stock, color, memory, ram, warranty_months, rating, sales_count, is_featured, category_id, brand_id, shop_id, created_at, sku, dimensions, weight_g, video_url, views_count, product_images(url, sort_order), shops(id, name, slug, city, country, rating), brands(id, name, slug), categories(id, name, slug)",
+    )
     .eq("slug", slug)
     .maybeSingle();
   if (error) throw error;
