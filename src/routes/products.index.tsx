@@ -19,7 +19,7 @@ type ProductSearch = {
   max?: number;
 };
 
-export const Route = createFileRoute("/products")({
+export const Route = createFileRoute("/products/")({
   validateSearch: (search: Record<string, unknown>): ProductSearch => ({
     q: typeof search.q === "string" ? search.q : undefined,
     category: typeof search.category === "string" ? search.category : undefined,
@@ -49,10 +49,10 @@ const SORTS = [
 
 function ProductsPage() {
   const search = Route.useSearch();
-  const navigate = useNavigate({ from: "/products" });
+  const navigate = useNavigate({ from: "/products/" });
 
   const setSearch = (patch: Partial<ProductSearch>) =>
-    navigate({ search: (prev) => ({ ...prev, ...patch }) });
+    navigate({ search: (prev: ProductSearch) => ({ ...prev, ...patch }) });
 
   const categories = useQuery({ queryKey: ["categories"], queryFn: fetchCategories });
   const brands = useQuery({ queryKey: ["brands"], queryFn: fetchBrands });
