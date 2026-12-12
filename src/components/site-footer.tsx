@@ -36,6 +36,7 @@ export function SiteFooter() {
           <ul className="space-y-2 text-sm text-muted-foreground">
             <li><Link to="/" className="hover:text-foreground">Aide</Link></li>
             <li><Link to="/" className="hover:text-foreground">Contact</Link></li>
+            <li><Link to="/admin" className="hover:text-foreground">Administration</Link></li>
           </ul>
         </div>
       </div>

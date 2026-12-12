@@ -4,15 +4,22 @@ import {
   Link,
   createRootRouteWithContext,
   useRouter,
+  useRouterState,
   HeadContent,
   Scripts,
 } from "@tanstack/react-router";
 import { useEffect, type ReactNode } from "react";
+import { ShieldAlert, Shield } from "lucide-react";
 
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
 import { Toaster } from "@/components/ui/sonner";
+import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
+import { onAuthStateChanged } from "firebase/auth";
+import { auth, testConnection } from "@/lib/firebase";
+import { useAppStatus } from "@/hooks/use-app-status";
+import { useAuth } from "@/hooks/use-auth";
 
 function NotFoundComponent() {
   return (
@@ -36,7 +43,7 @@ function NotFoundComponent() {
   );
 }
 
-function ErrorComponent({ error, reset }: { error: Error; reset: () => void }) {
+function ErrorComponent({ error, reset }: { error: unknown; reset: () => void }) {
   console.error(error);
   const router = useRouter();
   useEffect(() => {
@@ -114,19 +121,77 @@ function RootShell({ children }: { children: ReactNode }) {
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
   const router = useRouter();
+  const pathname = useRouterState({ select: (s) => s.location.pathname });
+  const appStatus = useAppStatus();
+  const { hasRole, loading: authLoading } = useAuth();
 
   useEffect(() => {
+    void testConnection();
+    const unsubFb = onAuthStateChanged(auth, () => {
+      router.invalidate();
+      queryClient.invalidateQueries();
+    });
     const { data: sub } = supabase.auth.onAuthStateChange((event) => {
       if (event !== "SIGNED_IN" && event !== "SIGNED_OUT" && event !== "USER_UPDATED") return;
       router.invalidate();
       if (event !== "SIGNED_OUT") queryClient.invalidateQueries();
     });
-    return () => sub.subscription.unsubscribe();
+    return () => {
+      unsubFb();
+      sub.subscription.unsubscribe();
+    };
   }, [router, queryClient]);
+
+  const isAdmin = hasRole("admin");
+  const isControlRoute = pathname.startsWith("/admin") || pathname.startsWith("/auth");
+  const showLockdownScreen = !appStatus.isActive && !isControlRoute && !authLoading && !isAdmin;
 
   return (
     <QueryClientProvider client={queryClient}>
-      <Outlet />
+      {!appStatus.isActive && isAdmin && !pathname.startsWith("/admin") && (
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-red-700 bg-red-600 px-4 py-2 text-sm text-white">
+          <div className="flex items-center gap-2 font-medium">
+            <ShieldAlert className="h-4 w-4 shrink-0" />
+            <span>Application désactivée pour le public (mode protection cyberattaque).</span>
+          </div>
+          <Button asChild size="sm" variant="secondary" className="h-8 whitespace-nowrap shrink-0">
+            <Link to="/admin">
+              <Shield className="mr-1.5 h-3.5 w-3.5" />
+              Contrôle Admin
+            </Link>
+          </Button>
+        </div>
+      )}
+
+      {!appStatus.isActive && !isControlRoute && authLoading ? (
+        <main className="flex min-h-screen items-center justify-center bg-background px-4">
+          <p className="text-sm text-muted-foreground">Vérification de l'accès…</p>
+        </main>
+      ) : showLockdownScreen ? (
+        <main className="flex min-h-screen items-center justify-center bg-background px-4 py-12">
+          <div className="w-full max-w-lg rounded-xl border border-red-200 bg-card p-8 text-center dark:border-red-900/60">
+            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-red-100 text-red-600 dark:bg-red-950/60 dark:text-red-400">
+              <ShieldAlert className="h-7 w-7" />
+            </div>
+            <h1 className="mt-5 text-2xl font-bold tracking-tight text-foreground">
+              Application temporairement désactivée
+            </h1>
+            <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
+              {appStatus.reason}
+            </p>
+            <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+              <Button asChild variant="outline" size="sm" className="whitespace-nowrap shrink-0">
+                <Link to="/auth" search={{ next: "/admin" }}>
+                  <Shield className="mr-1.5 h-4 w-4" />
+                  Accès Administrateur
+                </Link>
+              </Button>
+            </div>
+          </div>
+        </main>
+      ) : (
+        <Outlet />
+      )}
       <Toaster richColors position="top-right" />
     </QueryClientProvider>
   );

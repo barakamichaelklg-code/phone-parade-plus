@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { Smartphone, LogOut } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { supabase } from "@/integrations/supabase/client";
+import { signOutAll } from "@/hooks/use-auth";
 import { useQueryClient } from "@tanstack/react-query";
 
 interface Props {
@@ -19,7 +19,7 @@ export function DashboardShell({ title, subtitle, badge, children }: Props) {
   async function signOut() {
     await queryClient.cancelQueries();
     queryClient.clear();
-    await supabase.auth.signOut();
+    await signOutAll();
     navigate({ to: "/", replace: true });
   }
 
@@ -38,9 +38,14 @@ export function DashboardShell({ title, subtitle, badge, children }: Props) {
               {badge}
             </span>
           )}
-          <Button variant="ghost" size="sm" className="ml-auto" onClick={signOut}>
-            <LogOut className="mr-2 h-4 w-4" /> Déconnexion
-          </Button>
+          <div className="ml-auto flex items-center gap-2">
+            <Button asChild variant="outline" size="sm" className="whitespace-nowrap shrink-0">
+              <Link to="/">Voir le site</Link>
+            </Button>
+            <Button variant="ghost" size="sm" className="whitespace-nowrap shrink-0" onClick={signOut}>
+              <LogOut className="mr-2 h-4 w-4" /> Déconnexion
+            </Button>
+          </div>
         </div>
       </header>
 

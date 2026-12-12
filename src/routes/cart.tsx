@@ -8,7 +8,7 @@ import { Separator } from "@/components/ui/separator";
 import { useCart } from "@/hooks/use-cart";
 import { useAuth } from "@/hooks/use-auth";
 import { formatPrice } from "@/lib/format";
-import { productImage } from "@/lib/catalog";
+import { ProductMedia } from "@/components/product-media";
 
 export const Route = createFileRoute("/cart")({
   head: () => ({
@@ -56,15 +56,14 @@ function CartPage() {
             <div className="space-y-4">
               {items.map((item) => (
                 <Card key={item.id} className="flex gap-4 p-4">
-                  <img
-                    src={productImage(item.products ?? {})}
-                    alt={item.products?.title ?? ""}
-                    className="h-24 w-24 rounded-lg object-cover"
+                  <ProductMedia
+                    product={item.products ?? {}}
+                    className="h-24 w-24 shrink-0 rounded-lg"
                   />
                   <div className="flex-1">
                     <h2 className="font-semibold">{item.products?.title}</h2>
                     <p className="text-sm text-muted-foreground">{item.products?.shops?.name}</p>
-                    <p className="mt-1 font-bold">
+                    <p className="mt-1 font-bold tabular-nums">
                       {formatPrice(item.products?.price ?? 0, item.products?.currency ?? "XOF")}
                     </p>
                     <div className="mt-3 flex flex-wrap items-center gap-2">
@@ -77,7 +76,7 @@ function CartPage() {
                         >
                           <Minus className="h-4 w-4" />
                         </Button>
-                        <span className="w-8 text-center text-sm font-semibold">{item.quantity}</span>
+                        <span className="w-8 text-center text-sm font-semibold tabular-nums">{item.quantity}</span>
                         <Button
                           variant="ghost"
                           size="icon"
@@ -104,14 +103,13 @@ function CartPage() {
                   <div className="space-y-3">
                     {saved.map((item) => (
                       <Card key={item.id} className="flex items-center gap-4 p-4">
-                        <img
-                          src={productImage(item.products ?? {})}
-                          alt={item.products?.title ?? ""}
-                          className="h-16 w-16 rounded-lg object-cover"
+                        <ProductMedia
+                          product={item.products ?? {}}
+                          className="h-16 w-16 shrink-0 rounded-lg"
                         />
                         <div className="flex-1 text-sm">
                           <p className="font-medium">{item.products?.title}</p>
-                          <p className="text-muted-foreground">
+                          <p className="text-muted-foreground tabular-nums">
                             {formatPrice(item.products?.price ?? 0, item.products?.currency ?? "XOF")}
                           </p>
                         </div>

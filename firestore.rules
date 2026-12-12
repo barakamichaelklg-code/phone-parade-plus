@@ -1,0 +1,382 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core hardened primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isVerifiedUser() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+        request.auth.token.email == 'barakamichaelklg@gmail.com'
+      );
+    }
+
+    function isValidTimestampOnCreate(data) {
+      return data.createdAt == request.time && data.updatedAt == request.time;
+    }
+
+    function isValidTimestampOnUpdate(data) {
+      return data.createdAt == existing().createdAt && data.updatedAt == request.time;
+    }
+
+    // Entity validation blueprints
+    function isValidUserPublicProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'displayName', 'role', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'photoUrl', 'role', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.uid == userId
+        && data.displayName is string
+        && data.displayName.size() >= 1
+        && data.displayName.size() <= 120
+        && (!('photoUrl' in data) || (data.photoUrl is string && data.photoUrl.size() <= 500))
+        && data.role in ['client', 'vendor']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserPrivateInfo(data, userId) {
+      return data.keys().hasAll(['uid', 'email', 'language', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'phone', 'language', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.uid == userId
+        && data.email is string
+        && data.email.size() >= 3
+        && data.email.size() <= 255
+        && (!('phone' in data) || (data.phone is string && data.phone.size() <= 40))
+        && data.language in ['fr', 'en']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCartItem(data, userId) {
+      return data.keys().hasAll([
+          'userId',
+          'productId',
+          'productSlug',
+          'title',
+          'price',
+          'currency',
+          'shopId',
+          'quantity',
+          'savedForLater',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId',
+          'productId',
+          'productSlug',
+          'title',
+          'price',
+          'currency',
+          'imageUrl',
+          'shopId',
+          'shopName',
+          'quantity',
+          'savedForLater',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidId(data.userId)
+        && data.userId == userId
+        && isValidId(data.productId)
+        && data.productSlug is string
+        && data.productSlug.size() >= 1
+        && data.productSlug.size() <= 160
+        && data.title is string
+        && data.title.size() >= 1
+        && data.title.size() <= 200
+        && data.price is number
+        && data.price >= 0
+        && data.currency is string
+        && data.currency.size() >= 1
+        && data.currency.size() <= 10
+        && (!('imageUrl' in data) || (data.imageUrl is string && data.imageUrl.size() <= 500))
+        && isValidId(data.shopId)
+        && (!('shopName' in data) || (data.shopName is string && data.shopName.size() <= 160))
+        && data.quantity is int
+        && data.quantity >= 1
+        && data.quantity <= 99
+        && data.savedForLater is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidOrderRecord(data, userId) {
+      return data.keys().hasAll([
+          'orderNumber',
+          'userId',
+          'shopId',
+          'paymentMethod',
+          'status',
+          'subtotal',
+          'shippingAmount',
+          'totalAmount',
+          'currency',
+          'shippingCity',
+          'shippingCountry',
+          'itemsCount',
+          'itemsSummary',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'orderNumber',
+          'userId',
+          'shopId',
+          'paymentMethod',
+          'status',
+          'subtotal',
+          'shippingAmount',
+          'totalAmount',
+          'currency',
+          'shippingCity',
+          'shippingCountry',
+          'itemsCount',
+          'itemsSummary',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.orderNumber is string
+        && data.orderNumber.size() >= 3
+        && data.orderNumber.size() <= 64
+        && isValidId(data.userId)
+        && data.userId == userId
+        && isValidId(data.shopId)
+        && data.paymentMethod is string
+        && data.paymentMethod.size() >= 2
+        && data.paymentMethod.size() <= 40
+        && data.status in ['pending', 'paid', 'shipped', 'delivered', 'cancelled']
+        && data.subtotal is number
+        && data.subtotal >= 0
+        && data.shippingAmount is number
+        && data.shippingAmount >= 0
+        && data.totalAmount is number
+        && data.totalAmount >= 0
+        && data.currency is string
+        && data.currency.size() >= 1
+        && data.currency.size() <= 10
+        && data.shippingCity is string
+        && data.shippingCity.size() >= 1
+        && data.shippingCity.size() <= 100
+        && data.shippingCountry is string
+        && data.shippingCountry.size() >= 1
+        && data.shippingCountry.size() <= 100
+        && data.itemsCount is int
+        && data.itemsCount >= 1
+        && data.itemsCount <= 100
+        && data.itemsSummary is string
+        && data.itemsSummary.size() >= 1
+        && data.itemsSummary.size() <= 1000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidComparisonList(data, userId) {
+      return data.keys().hasAll(['userId', 'title', 'productIds', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['userId', 'title', 'productIds', 'createdAt', 'updatedAt'])
+        && isValidId(data.userId)
+        && data.userId == userId
+        && data.title is string
+        && data.title.size() >= 1
+        && data.title.size() <= 120
+        && data.productIds is list
+        && data.productIds.size() >= 1
+        && data.productIds.size() <= 3
+        && data.productIds[0] is string
+        && data.productIds[0].size() >= 1
+        && data.productIds[0].size() <= 128
+        && (data.productIds.size() < 2 || (data.productIds[1] is string && data.productIds[1].size() >= 1 && data.productIds[1].size() <= 128))
+        && (data.productIds.size() < 3 || (data.productIds[2] is string && data.productIds[2].size() >= 1 && data.productIds[2].size() <= 128))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSystemStatus(data) {
+      return data.keys().hasAll(['isActive', 'reason', 'updatedBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['isActive', 'reason', 'updatedBy', 'createdAt', 'updatedAt'])
+        && data.isActive is bool
+        && data.reason is string
+        && data.reason.size() >= 1
+        && data.reason.size() <= 300
+        && isValidId(data.updatedBy)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Global application status kill-switch (publicly readable 'status' doc, admin-only writes)
+    match /system/{docId} {
+      allow get: if isValidId(docId) && docId == 'status';
+      allow list: if false;
+      allow create: if isSignedIn()
+        && isValidId(docId)
+        && docId == 'status'
+        && isValidSystemStatus(incoming())
+        && isValidTimestampOnCreate(incoming())
+        && isAdmin()
+        && incoming().updatedBy == request.auth.uid;
+      allow update: if isSignedIn()
+        && isValidId(docId)
+        && docId == 'status'
+        && isValidSystemStatus(incoming())
+        && isValidTimestampOnUpdate(incoming())
+        && isAdmin()
+        && incoming().updatedBy == request.auth.uid
+        && incoming().diff(existing()).affectedKeys().hasOnly(['isActive', 'reason', 'updatedBy', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    // Admin membership documents (read-only from client SDK)
+    match /admins/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create, update, delete: if false;
+    }
+
+    // Public-safe user profiles (no PII)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(userId)
+        && isValidUserPublicProfile(incoming(), userId)
+        && isValidTimestampOnCreate(incoming())
+        && isOwner(userId);
+      allow update: if isValidId(userId)
+        && isValidUserPublicProfile(incoming(), userId)
+        && isValidTimestampOnUpdate(incoming())
+        && (
+          isAdmin()
+          || (
+            isOwner(userId)
+            && incoming().uid == existing().uid
+            && incoming().role == existing().role
+            && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoUrl', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(userId) && isAdmin();
+
+      // Owner-isolated PII subcollection
+      match /private/{docId} {
+        allow get: if isValidId(userId) && isValidId(docId) && (isOwner(userId) || isAdmin());
+        allow list: if (isOwner(userId) && existing().uid == request.auth.uid) || isAdmin();
+        allow create: if isValidId(userId)
+          && isValidId(docId)
+          && docId == 'info'
+          && isValidUserPrivateInfo(incoming(), userId)
+          && isValidTimestampOnCreate(incoming())
+          && isOwner(userId)
+          && existsAfter(/databases/$(database)/documents/users/$(userId));
+        allow update: if isValidId(userId)
+          && isValidId(docId)
+          && docId == 'info'
+          && isValidUserPrivateInfo(incoming(), userId)
+          && isValidTimestampOnUpdate(incoming())
+          && (
+            isAdmin()
+            || (
+              isOwner(userId)
+              && incoming().uid == existing().uid
+              && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'phone', 'language', 'updatedAt'])
+            )
+          );
+        allow delete: if isValidId(userId) && isValidId(docId) && isAdmin();
+      }
+
+      // Authenticated user's persistent cart
+      match /cart/{itemId} {
+        allow get: if isValidId(userId) && isValidId(itemId) && (isOwner(userId) || isAdmin());
+        allow list: if (isOwner(userId) && existing().userId == request.auth.uid) || isAdmin();
+        allow create: if isValidId(userId)
+          && isValidId(itemId)
+          && isValidCartItem(incoming(), userId)
+          && isValidTimestampOnCreate(incoming())
+          && isOwner(userId)
+          && exists(/databases/$(database)/documents/users/$(userId));
+        allow update: if isValidId(userId)
+          && isValidId(itemId)
+          && isValidCartItem(incoming(), userId)
+          && isValidTimestampOnUpdate(incoming())
+          && isOwner(userId)
+          && incoming().userId == existing().userId
+          && incoming().productId == existing().productId
+          && incoming().diff(existing()).affectedKeys().hasOnly(['quantity', 'savedForLater', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(itemId) && (isOwner(userId) || isAdmin());
+      }
+
+      // Authenticated user's order records with terminal-state lock
+      match /orders/{orderId} {
+        allow get: if isValidId(userId) && isValidId(orderId) && (isOwner(userId) || isAdmin());
+        allow list: if (isOwner(userId) && existing().userId == request.auth.uid) || isAdmin();
+        allow create: if isValidId(userId)
+          && isValidId(orderId)
+          && isValidOrderRecord(incoming(), userId)
+          && isValidTimestampOnCreate(incoming())
+          && isOwner(userId)
+          && incoming().status in ['pending', 'paid']
+          && exists(/databases/$(database)/documents/users/$(userId));
+        allow update: if isValidId(userId)
+          && isValidId(orderId)
+          && isValidOrderRecord(incoming(), userId)
+          && isValidTimestampOnUpdate(incoming())
+          && (
+            isAdmin()
+            || (
+              isOwner(userId)
+              && !(existing().status in ['delivered', 'cancelled'])
+              && existing().status == 'pending'
+              && incoming().status == 'cancelled'
+              && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+            )
+          );
+        allow delete: if isValidId(userId) && isValidId(orderId) && isAdmin();
+      }
+
+      // Saved smartphone comparisons (max 3 product IDs)
+      match /comparisons/{comparisonId} {
+        allow get: if isValidId(userId) && isValidId(comparisonId) && (isOwner(userId) || isAdmin());
+        allow list: if (isOwner(userId) && existing().userId == request.auth.uid) || isAdmin();
+        allow create: if isValidId(userId)
+          && isValidId(comparisonId)
+          && isValidComparisonList(incoming(), userId)
+          && isValidTimestampOnCreate(incoming())
+          && isOwner(userId)
+          && exists(/databases/$(database)/documents/users/$(userId));
+        allow update: if isValidId(userId)
+          && isValidId(comparisonId)
+          && isValidComparisonList(incoming(), userId)
+          && isValidTimestampOnUpdate(incoming())
+          && isOwner(userId)
+          && incoming().userId == existing().userId
+          && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'productIds', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(comparisonId) && (isOwner(userId) || isAdmin());
+      }
+    }
+  }
+}

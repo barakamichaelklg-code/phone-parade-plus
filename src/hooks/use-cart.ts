@@ -2,24 +2,75 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
+import { PRODUCT_SELECT, productImage, type CatalogProduct } from "@/lib/catalog";
+import {
+  fetchFirestoreCart,
+  removeFirestoreCartItem,
+  updateFirestoreCartItem,
+  upsertFirestoreCartItem,
+} from "@/lib/firebase-store";
 
 const CART_SELECT =
   "id, quantity, saved_for_later, product_id, products(id, title, slug, price, currency, stock, shop_id, shops(id, name, slug), product_images(url, sort_order))";
 
+export interface CartItemRow {
+  id: string;
+  quantity: number;
+  saved_for_later: boolean;
+  product_id: string;
+  products: {
+    id: string;
+    title: string;
+    slug: string;
+    price: number;
+    currency: string;
+    stock: number;
+    shop_id: string;
+    shops: { id: string; name: string; slug: string } | null;
+    product_images: { url: string; sort_order: number }[] | null;
+  } | null;
+}
+
 export function useCart() {
-  const { user } = useAuth();
+  const { user, authProvider } = useAuth();
   const qc = useQueryClient();
 
-  const query = useQuery({
-    queryKey: ["cart", user?.id],
-    enabled: !!user,
+  const query = useQuery<CartItemRow[]>({
+    queryKey: ["cart", user?.id, authProvider],
+    enabled: !!user && !!authProvider,
     queryFn: async () => {
+      if (!user) return [];
+      if (authProvider === "firebase") {
+        const docs = await fetchFirestoreCart(user.id);
+        return docs.map((d) => ({
+          id: d.id,
+          quantity: d.quantity,
+          saved_for_later: d.savedForLater,
+          product_id: d.productId,
+          products: {
+            id: d.productId,
+            title: d.title,
+            slug: d.productSlug,
+            price: d.price,
+            currency: d.currency,
+            stock: 99,
+            shop_id: d.shopId,
+            shops: {
+              id: d.shopId,
+              name: d.shopName ?? "Boutique PHONEPAY",
+              slug: d.shopId,
+            },
+            product_images: d.imageUrl ? [{ url: d.imageUrl, sort_order: 0 }] : null,
+          },
+        }));
+      }
+
       const { data, error } = await supabase
         .from("cart_items")
         .select(CART_SELECT)
         .order("created_at", { ascending: true });
       if (error) throw error;
-      return data ?? [];
+      return (data ?? []) as unknown as CartItemRow[];
     },
   });
 
@@ -28,6 +79,31 @@ export function useCart() {
   const addItem = useMutation({
     mutationFn: async ({ productId, quantity = 1 }: { productId: string; quantity?: number }) => {
       if (!user) throw new Error("auth");
+
+      if (authProvider === "firebase") {
+        const { data: prodData, error: prodErr } = await supabase
+          .from("products")
+          .select(PRODUCT_SELECT)
+          .eq("id", productId)
+          .maybeSingle();
+        if (prodErr) throw prodErr;
+        const prod = prodData as unknown as CatalogProduct | null;
+        if (!prod) throw new Error("Produit introuvable");
+
+        await upsertFirestoreCartItem(user.id, {
+          productId: prod.id,
+          productSlug: prod.slug,
+          title: prod.title,
+          price: prod.price,
+          currency: prod.currency,
+          imageUrl: productImage(prod) ?? undefined,
+          shopId: prod.shop_id,
+          shopName: prod.shops?.name,
+          quantity,
+        });
+        return;
+      }
+
       const existing = (query.data ?? []).find((i) => i.product_id === productId && !i.saved_for_later);
       if (existing) {
         const { error } = await supabase
@@ -52,6 +128,13 @@ export function useCart() {
 
   const updateItem = useMutation({
     mutationFn: async ({ id, quantity, saved }: { id: string; quantity?: number; saved?: boolean }) => {
+      if (authProvider === "firebase" && user) {
+        await updateFirestoreCartItem(user.id, id, {
+          quantity,
+          savedForLater: saved,
+        });
+        return;
+      }
       const patch: { quantity?: number; saved_for_later?: boolean } = {};
       if (quantity !== undefined) patch.quantity = quantity;
       if (saved !== undefined) patch.saved_for_later = saved;
@@ -63,6 +146,10 @@ export function useCart() {
 
   const removeItem = useMutation({
     mutationFn: async (id: string) => {
+      if (authProvider === "firebase" && user) {
+        await removeFirestoreCartItem(user.id, id);
+        return;
+      }
       const { error } = await supabase.from("cart_items").delete().eq("id", id);
       if (error) throw error;
     },

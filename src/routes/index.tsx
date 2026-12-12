@@ -1,4 +1,5 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { useState } from "react";
 import {
   Smartphone, Headphones, Watch, Battery, Cable, Zap,
   ShieldCheck, Truck, MessagesSquare, Store, Search, ArrowRight, Star,
@@ -9,6 +10,7 @@ import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { SiteHeader } from "@/components/site-header";
 import { SiteFooter } from "@/components/site-footer";
+import { SmartphoneCatalog } from "@/components/smartphone-catalog";
 import heroImg from "@/assets/hero-phonepay.jpg";
 
 export const Route = createFileRoute("/")({
@@ -16,12 +18,12 @@ export const Route = createFileRoute("/")({
 });
 
 const CATEGORIES = [
-  { name: "Smartphones", icon: Smartphone },
-  { name: "Écouteurs", icon: Headphones },
-  { name: "Montres", icon: Watch },
-  { name: "Power Bank", icon: Battery },
-  { name: "Câbles USB", icon: Cable },
-  { name: "Chargeurs", icon: Zap },
+  { name: "Smartphones", slug: "smartphones", icon: Smartphone },
+  { name: "Écouteurs", slug: "audio", icon: Headphones },
+  { name: "Montres", slug: "montres", icon: Watch },
+  { name: "Tablettes", slug: "tablettes", icon: Battery },
+  { name: "Câbles USB", slug: "chargeurs", icon: Cable },
+  { name: "Coques", slug: "coques", icon: Zap },
 ];
 
 const FEATURES = [
@@ -32,6 +34,18 @@ const FEATURES = [
 ];
 
 function LandingPage() {
+  const navigate = useNavigate();
+  const [heroQuery, setHeroQuery] = useState("");
+
+  function handleHeroSearch(e: React.FormEvent) {
+    e.preventDefault();
+    const q = heroQuery.trim();
+    navigate({
+      to: "/products",
+      search: q ? { q, category: "all" } : { category: "smartphones" },
+    });
+  }
+
   return (
     <div className="min-h-screen bg-background">
       <SiteHeader />
@@ -48,15 +62,25 @@ function LandingPage() {
               PHONEPAY réunit smartphones, écouteurs, montres connectées, chargeurs et tous les accessoires téléphoniques dans une seule marketplace fiable.
             </p>
 
-            <div className="mt-8 flex w-full max-w-lg items-center gap-2 rounded-xl bg-background p-2 shadow-brand">
+            <form
+              onSubmit={handleHeroSearch}
+              className="mt-8 flex w-full max-w-lg items-center gap-2 rounded-xl bg-background p-2 shadow-brand"
+            >
               <Search className="ml-2 h-5 w-5 text-muted-foreground" />
-              <Input placeholder="Rechercher un iPhone, un chargeur, une montre…" className="border-0 bg-transparent text-foreground shadow-none focus-visible:ring-0" />
-              <Button className="bg-gradient-brand text-brand-foreground hover:opacity-90">Chercher</Button>
-            </div>
+              <Input
+                value={heroQuery}
+                onChange={(e) => setHeroQuery(e.target.value)}
+                placeholder="Rechercher un iPhone, un chargeur, une montre…"
+                className="border-0 bg-transparent text-foreground shadow-none focus-visible:ring-0"
+              />
+              <Button type="submit" className="bg-gradient-brand text-brand-foreground hover:opacity-90">
+                Chercher
+              </Button>
+            </form>
 
             <div className="mt-6 flex flex-wrap gap-3">
               <Button asChild size="lg" className="bg-accent text-accent-foreground hover:bg-accent/90">
-                <Link to="/auth">Commencer à acheter</Link>
+                <Link to="/products">Explorer les smartphones</Link>
               </Button>
               <Button asChild size="lg" variant="outline" className="border-brand-foreground/30 bg-transparent text-brand-foreground hover:bg-brand-foreground/10">
                 <Link to="/auth" search={{ mode: "vendor" } as never}>
@@ -92,17 +116,32 @@ function LandingPage() {
             <h2 className="text-2xl font-bold md:text-3xl">Catégories populaires</h2>
             <p className="text-muted-foreground">Trouvez rapidement ce dont vous avez besoin.</p>
           </div>
+          <Link to="/products" className="text-sm font-semibold text-brand hover:underline">
+            Voir tout le catalogue
+          </Link>
         </div>
         <div className="grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-6">
-          {CATEGORIES.map(({ name, icon: Icon }) => (
-            <Card key={name} className="group flex cursor-pointer flex-col items-center justify-center gap-3 p-6 shadow-soft transition-all hover:-translate-y-1 hover:shadow-brand">
-              <span className="flex h-12 w-12 items-center justify-center rounded-xl bg-secondary text-primary transition-colors group-hover:bg-gradient-brand group-hover:text-brand-foreground">
-                <Icon className="h-6 w-6" />
-              </span>
-              <span className="text-sm font-medium">{name}</span>
-            </Card>
+          {CATEGORIES.map(({ name, slug, icon: Icon }) => (
+            <Link key={name} to="/products" search={{ category: slug }}>
+              <Card className="group flex cursor-pointer flex-col items-center justify-center gap-3 p-6 shadow-soft transition-all hover:-translate-y-1 hover:shadow-brand">
+                <span className="flex h-12 w-12 items-center justify-center rounded-xl bg-secondary text-primary transition-colors group-hover:bg-gradient-brand group-hover:text-brand-foreground">
+                  <Icon className="h-6 w-6" />
+                </span>
+                <span className="text-sm font-medium">{name}</span>
+              </Card>
+            </Link>
           ))}
         </div>
+      </section>
+
+      {/* SMARTPHONE CATALOG */}
+      <section id="catalog" className="mx-auto max-w-7xl px-4 pb-16">
+        <SmartphoneCatalog
+          defaultCategory="smartphones"
+          showCategoryTabs={false}
+          title="Catalogue smartphones"
+          subtitle="Filtrez par marque, fourchette de prix, RAM et capteur photo pour trouver le téléphone idéal."
+        />
       </section>
 
       {/* FEATURES */}

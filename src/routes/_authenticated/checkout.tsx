@@ -16,6 +16,7 @@ import { useAuth } from "@/hooks/use-auth";
 import { supabase } from "@/integrations/supabase/client";
 import { formatPrice, PAYMENT_METHOD_LABELS } from "@/lib/format";
 import { productImage } from "@/lib/catalog";
+import { clearFirestoreActiveCart, createFirestoreOrder } from "@/lib/firebase-store";
 
 const SHIPPING = 2000;
 
@@ -44,7 +45,7 @@ export const Route = createFileRoute("/_authenticated/checkout")({
 });
 
 function CheckoutPage() {
-  const { user } = useAuth();
+  const { user, authProvider } = useAuth();
   const { items, subtotal } = useCart();
   const qc = useQueryClient();
   const navigate = useNavigate();
@@ -67,19 +68,52 @@ function CheckoutPage() {
       if (!user) throw new Error("Non connecté");
       if (!items.length) throw new Error("Panier vide");
 
-      const { data: address, error: addrErr } = await supabase
-        .from("addresses")
-        .insert({ ...form, user_id: user.id })
-        .select("id")
-        .single();
-      if (addrErr) throw addrErr;
-
       const byShop = new Map<string, typeof items>();
       for (const it of items) {
         const shopId = it.products?.shop_id;
         if (!shopId) continue;
         byShop.set(shopId, [...(byShop.get(shopId) ?? []), it]);
       }
+
+      if (authProvider === "firebase") {
+        const created: string[] = [];
+        for (const [shopId, shopItems] of byShop) {
+          const sub = shopItems.reduce((s, i) => s + (i.products?.price ?? 0) * i.quantity, 0);
+          const orderNumber = `PP-${Date.now().toString(36).toUpperCase()}-${Math.floor(Math.random() * 900 + 100)}`;
+          const itemsSummary = shopItems
+            .map((i) => `${i.quantity}x ${i.products?.title ?? "Smartphone"}`)
+            .join(", ");
+          const itemsCount = shopItems.reduce((s, i) => s + i.quantity, 0);
+
+          await createFirestoreOrder(user.id, {
+            orderNumber,
+            shopId,
+            paymentMethod: method,
+            status: method === "cash_on_delivery" ? "pending" : "paid",
+            subtotal: sub,
+            shippingAmount: SHIPPING,
+            totalAmount: sub + SHIPPING,
+            currency: shopItems[0]?.products?.currency ?? "XOF",
+            shippingCity: form.city,
+            shippingCountry: form.country,
+            itemsCount,
+            itemsSummary,
+          });
+          created.push(orderNumber);
+        }
+        await clearFirestoreActiveCart(
+          user.id,
+          items.map((i) => i.id),
+        );
+        return created;
+      }
+
+      const { data: address, error: addrErr } = await supabase
+        .from("addresses")
+        .insert({ ...form, user_id: user.id })
+        .select("id")
+        .single();
+      if (addrErr) throw addrErr;
 
       const created: string[] = [];
       for (const [shopId, shopItems] of byShop) {
@@ -140,7 +174,7 @@ function CheckoutPage() {
       qc.invalidateQueries({ queryKey: ["cart"] });
       qc.invalidateQueries({ queryKey: ["orders"] });
       toast.success(`Commande confirmée (${numbers.join(", ")})`);
-      navigate({ to: "/orders" });
+      navigate({ to: "/account" });
     },
     onError: (e: Error) => toast.error(e.message || "Le paiement a échoué"),
   });

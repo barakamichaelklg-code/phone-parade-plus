@@ -1,16 +1,19 @@
 import { createFileRoute, Link, notFound } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { Star, ShieldCheck, Truck, Store, Minus, Plus, ShoppingCart } from "lucide-react";
+import { Star, ShieldCheck, Truck, Store, Minus, Plus, ShoppingCart, ArrowLeftRight } from "lucide-react";
 import { SiteHeader } from "@/components/site-header";
 import { SiteFooter } from "@/components/site-footer";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Separator } from "@/components/ui/separator";
-import { fetchProductBySlug, fetchReviews, productImage } from "@/lib/catalog";
+import { ProductMedia } from "@/components/product-media";
+import { PhoneComparisonModal } from "@/components/phone-comparison-modal";
+import { fetchProductBySlug, fetchProducts, fetchReviews, productImage, type CatalogProduct } from "@/lib/catalog";
 import { formatPrice, formatDate } from "@/lib/format";
 import { useCart } from "@/hooks/use-cart";
+import { extractPhoneSpecs } from "@/lib/smartphone-assets";
 
 export const Route = createFileRoute("/products/$slug")({
   head: ({ params }) => {
@@ -53,6 +56,8 @@ function ProductDetail() {
   const { addItem } = useCart();
   const [qty, setQty] = useState(1);
   const [active, setActive] = useState(0);
+  const [compareOpen, setCompareOpen] = useState(false);
+  const [compareList, setCompareList] = useState<CatalogProduct[]>([]);
 
   const { data: product, isLoading } = useQuery({
     queryKey: ["product", slug],
@@ -61,6 +66,11 @@ function ProductDetail() {
       if (!p) throw notFound();
       return p;
     },
+  });
+
+  const { data: catalogSmartphones = [] } = useQuery({
+    queryKey: ["catalog-smartphones-compare"],
+    queryFn: () => fetchProducts({ category: "smartphones" }),
   });
 
   const { data: reviews = [] } = useQuery({
@@ -87,18 +97,30 @@ function ProductDetail() {
   }
 
   const images = [...(product.product_images ?? [])].sort((a, b) => a.sort_order - b.sort_order);
-  const gallery = images.length ? images.map((i) => i.url) : [productImage(product)];
+  const resolvedPrimary = productImage(product);
+  const gallery = images.length ? images.map((i) => i.url) : resolvedPrimary ? [resolvedPrimary] : [];
+  const phoneSpecs = extractPhoneSpecs(product);
   const specs: [string, string | number | null | undefined][] = [
     ["Marque", product.brands?.name],
     ["Catégorie", product.categories?.name],
-    ["Couleur", product.color],
+    ["Processeur (CPU)", phoneSpecs.cpuLabel],
+    ["RAM", phoneSpecs.ramLabel ?? product.ram],
     ["Stockage", product.memory],
-    ["RAM", product.ram],
+    ["Appareil photo", phoneSpecs.cameraLabel ?? product.camera_specs],
+    ["Écran", phoneSpecs.screenLabel ?? product.screen],
+    ["Batterie", phoneSpecs.batteryLabel ?? product.battery],
+    ["Couleur", product.color],
     ["Poids", product.weight_g ? `${product.weight_g} g` : null],
     ["Dimensions", product.dimensions],
     ["Garantie", product.warranty_months ? `${product.warranty_months} mois` : null],
     ["Référence", product.sku],
   ];
+
+  const openComparison = () => {
+    const other = catalogSmartphones.find((p) => p.id !== product.id);
+    setCompareList(other ? [product, other] : [product]);
+    setCompareOpen(true);
+  };
 
   return (
     <div className="flex min-h-screen flex-col">
@@ -115,7 +137,16 @@ function ProductDetail() {
         <div className="grid gap-10 lg:grid-cols-2">
           <div>
             <div className="overflow-hidden rounded-xl border border-border bg-secondary">
-              <img src={gallery[active]} alt={product.title} className="aspect-square w-full object-cover" />
+              {gallery[active] ? (
+                <img
+                  src={gallery[active]}
+                  alt={product.title}
+                  referrerPolicy="no-referrer"
+                  className="aspect-[4/3] w-full object-cover"
+                />
+              ) : (
+                <ProductMedia product={product} className="aspect-[4/3] w-full" loading="eager" />
+              )}
             </div>
             {gallery.length > 1 && (
               <div className="mt-3 flex gap-3">
@@ -126,7 +157,7 @@ function ProductDetail() {
                     aria-label={`Image ${i + 1}`}
                     className={`h-20 w-20 overflow-hidden rounded-lg border-2 ${i === active ? "border-brand" : "border-border"}`}
                   >
-                    <img src={url} alt="" className="h-full w-full object-cover" />
+                    <img src={url} alt="" referrerPolicy="no-referrer" className="h-full w-full object-cover" />
                   </button>
                 ))}
               </div>
@@ -186,6 +217,11 @@ function ProductDetail() {
               <Button asChild size="lg" variant="outline">
                 <Link to="/cart">Voir le panier</Link>
               </Button>
+              {product.categories?.slug === "smartphones" && (
+                <Button type="button" size="lg" variant="outline" onClick={openComparison}>
+                  <ArrowLeftRight className="mr-2 h-4 w-4" /> Comparer
+                </Button>
+              )}
             </div>
 
             <div className="mt-6 grid gap-3 sm:grid-cols-2">
@@ -240,6 +276,22 @@ function ProductDetail() {
         </section>
       </main>
       <SiteFooter />
+      <PhoneComparisonModal
+        open={compareOpen}
+        onOpenChange={setCompareOpen}
+        products={compareList}
+        availableProducts={catalogSmartphones}
+        onAddProduct={(p) =>
+          setCompareList((prev) =>
+            prev.some((x) => x.id === p.id) || prev.length >= 3 ? prev : [...prev, p],
+          )
+        }
+        onRemoveProduct={(id) => setCompareList((prev) => prev.filter((x) => x.id !== id))}
+        onClearAll={() => {
+          setCompareList([]);
+          setCompareOpen(false);
+        }}
+      />
     </div>
   );
 }

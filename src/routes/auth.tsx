@@ -4,6 +4,7 @@ import { z } from "zod";
 import { Smartphone, Mail, Lock, User as UserIcon, Phone, Store, ShoppingBag } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { lovable } from "@/integrations/lovable";
+import { auth } from "@/lib/firebase";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -13,13 +14,19 @@ import { toast } from "sonner";
 
 const searchSchema = z.object({
   mode: z.enum(["client", "vendor"]).optional(),
+  next: z.enum(["/admin", "/account", "/vendor"]).optional(),
 });
 
 export const Route = createFileRoute("/auth")({
   validateSearch: searchSchema,
-  beforeLoad: async () => {
+  beforeLoad: async ({ search }) => {
+    const target = search.next ?? "/account";
+    if (typeof window !== "undefined") {
+      await auth.authStateReady();
+      if (auth.currentUser) throw redirect({ to: target });
+    }
     const { data } = await supabase.auth.getSession();
-    if (data.session) throw redirect({ to: "/account" });
+    if (data.session) throw redirect({ to: target });
   },
   head: () => ({
     meta: [
@@ -41,6 +48,8 @@ function AuthPage() {
   const [role, setRole] = useState<"client" | "vendor">(search.mode ?? "client");
   const [busy, setBusy] = useState(false);
 
+  const postAuthDestination = search.next ?? (role === "vendor" ? "/vendor" : "/account");
+
   async function handleSignIn(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const fd = new FormData(e.currentTarget);
@@ -57,7 +66,7 @@ function AuthPage() {
     setBusy(false);
     if (error) return toast.error(error.message);
     toast.success("Bienvenue !");
-    navigate({ to: "/account" });
+    navigate({ to: search.next ?? "/account" });
   }
 
   async function handleSignUp(e: React.FormEvent<HTMLFormElement>) {
@@ -83,22 +92,28 @@ function AuthPage() {
     setBusy(false);
     if (error) return toast.error(error.message);
     toast.success("Compte créé — vous êtes connecté.");
-    navigate({ to: role === "vendor" ? "/vendor" : "/account" });
+    navigate({ to: postAuthDestination });
   }
 
   async function handleGoogle() {
     setBusy(true);
-    const result = await lovable.auth.signInWithOAuth("google", {
-      redirect_uri: window.location.origin,
-    });
-    if (result.error) {
+    try {
+      const result = await lovable.auth.signInWithOAuth("google", {
+        redirect_uri: `${window.location.origin}${postAuthDestination}`,
+        extraParams: { role },
+      });
+      if (result.error) {
+        toast.error(result.error.message || "Connexion Google impossible");
+        return;
+      }
+      if (result.redirected) return;
+      toast.success("Connecté avec Google !");
+      navigate({ to: postAuthDestination });
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Connexion Google impossible");
+    } finally {
       setBusy(false);
-      toast.error("Connexion Google impossible");
-      return;
     }
-    if (result.redirected) return;
-    setBusy(false);
-    navigate({ to: "/account" });
   }
 
   return (
@@ -142,8 +157,8 @@ function AuthPage() {
               <form onSubmit={handleSignUp} className="space-y-4">
                 <Field id="name" name="name" label="Nom complet" icon={<UserIcon className="h-4 w-4" />} required />
                 <Field id="phone" name="phone" label="Téléphone" type="tel" icon={<Phone className="h-4 w-4" />} />
-                <Field id="email" name="email" label="Email" type="email" icon={<Mail className="h-4 w-4" />} required />
-                <Field id="password" name="password" label="Mot de passe" type="password" icon={<Lock className="h-4 w-4" />} required />
+                <Field id="signup-email" name="email" label="Email" type="email" icon={<Mail className="h-4 w-4" />} required />
+                <Field id="signup-password" name="password" label="Mot de passe" type="password" icon={<Lock className="h-4 w-4" />} required />
                 <Button type="submit" disabled={busy} className="w-full bg-gradient-brand text-brand-foreground hover:opacity-90">
                   {busy ? "Création…" : "Créer mon compte"}
                 </Button>
@@ -158,7 +173,7 @@ function AuthPage() {
           </div>
 
           <Button variant="outline" className="w-full" onClick={handleGoogle} disabled={busy}>
-            <GoogleIcon /> Continuer avec Google
+            <GoogleIcon /> {busy ? "Connexion Google…" : "Continuer avec Google"}
           </Button>
         </Card>
 
