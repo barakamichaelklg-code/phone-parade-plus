@@ -9,6 +9,7 @@ import { useCart } from "@/hooks/use-cart";
 import { useAuth } from "@/hooks/use-auth";
 import { formatPrice } from "@/lib/format";
 import { ProductMedia } from "@/components/product-media";
+import { ProductPrice } from "@/components/product-price";
 
 export const Route = createFileRoute("/cart")({
   head: () => ({
@@ -27,7 +28,7 @@ export const Route = createFileRoute("/cart")({
 
 function CartPage() {
   const { user, loading } = useAuth();
-  const { items, saved, subtotal, updateItem, removeItem } = useCart();
+  const { items, saved, subtotal, subtotalCurrency, updateItem, removeItem } = useCart();
 
   return (
     <div className="flex min-h-screen flex-col">
@@ -63,9 +64,13 @@ function CartPage() {
                   <div className="flex-1">
                     <h2 className="font-semibold">{item.products?.title}</h2>
                     <p className="text-sm text-muted-foreground">{item.products?.shops?.name}</p>
-                    <p className="mt-1 font-bold tabular-nums">
-                      {formatPrice(item.products?.price ?? 0, item.products?.currency ?? "XOF")}
-                    </p>
+                    <div className="mt-1">
+                      <ProductPrice
+                        amount={item.products?.price ?? 0}
+                        currency={item.products?.currency ?? "CDF"}
+                        size="sm"
+                      />
+                    </div>
                     <div className="mt-3 flex flex-wrap items-center gap-2">
                       <div className="flex items-center rounded-lg border border-border">
                         <Button
@@ -110,7 +115,7 @@ function CartPage() {
                         <div className="flex-1 text-sm">
                           <p className="font-medium">{item.products?.title}</p>
                           <p className="text-muted-foreground tabular-nums">
-                            {formatPrice(item.products?.price ?? 0, item.products?.currency ?? "XOF")}
+                            {formatPrice(item.products?.price ?? 0, item.products?.currency ?? "CDF")}
                           </p>
                         </div>
                         <Button variant="outline" size="sm" onClick={() => updateItem.mutate({ id: item.id, saved: false })}>
@@ -128,7 +133,9 @@ function CartPage() {
               <div className="mt-4 space-y-2 text-sm">
                 <div className="flex justify-between">
                   <span className="text-muted-foreground">Sous-total</span>
-                  <span className="font-medium">{formatPrice(subtotal)}</span>
+                  <span className="font-medium tabular-nums">
+                    {formatPrice(subtotal, subtotalCurrency)}
+                  </span>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-muted-foreground">Livraison</span>
@@ -138,7 +145,7 @@ function CartPage() {
               <Separator className="my-4" />
               <div className="flex justify-between text-lg font-bold">
                 <span>Total</span>
-                <span>{formatPrice(subtotal)}</span>
+                <span className="tabular-nums">{formatPrice(subtotal, subtotalCurrency)}</span>
               </div>
               <Button asChild className="mt-5 w-full bg-gradient-brand text-brand-foreground shadow-brand">
                 <Link to="/checkout">Passer la commande</Link>

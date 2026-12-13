@@ -11,7 +11,6 @@ import {
   YAxis,
 } from "recharts";
 import {
-  Camera,
   ExternalLink,
   KeyRound,
   LayoutDashboard,
@@ -23,6 +22,7 @@ import {
   ShieldAlert,
   ShieldCheck,
   ShieldOff,
+  ShoppingBag,
   Smartphone,
   Star,
   Store,
@@ -40,7 +40,11 @@ import {
   setSystemStatus,
 } from "@/lib/firebase-store";
 import { fetchProducts, fetchShops, productImage, type CatalogProduct } from "@/lib/catalog";
-import { formatPrice } from "@/lib/format";
+import {
+  convertCurrency,
+  formatCurrencyAmount,
+} from "@/lib/format";
+import { ProductPrice } from "@/components/product-price";
 import { signOutAll, useAuth } from "@/hooks/use-auth";
 import { useAppStatus } from "@/hooks/use-app-status";
 import { useAdminSession } from "@/hooks/use-admin-session";
@@ -136,13 +140,18 @@ function AdminDashboard() {
 
   const metrics = useMemo(() => {
     const totalProducts = products.length;
-    const totalVendorItems = vendorListings.length;
+    const totalVendorItems = products.filter(
+      (p) => p.id.startsWith("lst-") || p.id.startsWith("pub-"),
+    ).length || vendorListings.length;
     const totalStock = products.reduce((sum, p) => sum + Math.max(0, Number(p.stock || 0)), 0);
     const inStockCount = products.filter((p) => p.stock > 0).length;
     const lowStockCount = products.filter((p) => p.stock > 0 && p.stock <= 5).length;
     const outOfStockCount = products.filter((p) => p.stock <= 0).length;
     const catalogValue = products.reduce(
-      (sum, p) => sum + Math.max(0, Number(p.price || 0)) * Math.max(0, Number(p.stock || 0)),
+      (sum, p) =>
+        sum +
+        convertCurrency(Math.max(0, Number(p.price || 0)), p.currency, "CDF") *
+          Math.max(0, Number(p.stock || 0)),
       0,
     );
 
@@ -519,18 +528,6 @@ function AdminDashboard() {
             );
           })}
 
-          <div className="my-4 border-t border-sidebar-border pt-4">
-            <p className="mb-2 px-3 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-              Espace vendeur
-            </p>
-            <Link
-              to="/vendor"
-              className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-sidebar-foreground/85 transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
-            >
-              <Camera className="h-4 w-4 shrink-0 text-brand" />
-              <span className="truncate">Publier une marchandise</span>
-            </Link>
-          </div>
         </nav>
 
         <div className="space-y-2 border-t border-sidebar-border p-3">
@@ -666,13 +663,6 @@ function AdminDashboard() {
               );
             })}
             <Link
-              to="/vendor"
-              className="inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium text-brand hover:bg-secondary whitespace-nowrap shrink-0"
-            >
-              <Camera className="h-3.5 w-3.5" />
-              Vendeur
-            </Link>
-            <Link
               to="/"
               className="inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium text-muted-foreground hover:bg-secondary whitespace-nowrap shrink-0"
             >
@@ -771,17 +761,17 @@ function AdminDashboard() {
                 <Card className="border border-border bg-card p-5">
                   <div className="flex items-center justify-between">
                     <span className="text-sm font-medium text-muted-foreground">
-                      Articles vendeurs
+                      Annonces utilisateurs
                     </span>
                     <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary text-primary-foreground">
-                      <Camera className="h-4 w-4" />
+                      <ShoppingBag className="h-4 w-4" />
                     </span>
                   </div>
                   <div className="mt-2 text-2xl font-bold tabular-nums text-foreground">
                     {metrics.totalVendorItems}
                   </div>
                   <p className="mt-1 text-xs text-muted-foreground">
-                    Publiés avec photo directe
+                    Visibles sur le catalogue
                   </p>
                 </Card>
 
@@ -812,7 +802,7 @@ function AdminDashboard() {
                     </span>
                   </div>
                   <div className="mt-2 text-2xl font-bold tabular-nums text-foreground">
-                    {formatPrice(metrics.catalogValue)}
+                    {formatCurrencyAmount(metrics.catalogValue, "CDF")}
                   </div>
                   <p className="mt-1 text-xs text-muted-foreground tabular-nums">
                     {metrics.totalStock} unités cumulées
@@ -913,24 +903,12 @@ function AdminDashboard() {
                         </span>
                       </div>
                       <div className="flex items-center justify-between">
-                        <span className="text-muted-foreground">Articles vendeurs directs</span>
+                        <span className="text-muted-foreground">Annonces utilisateurs</span>
                         <span className="font-semibold tabular-nums text-brand">
                           {metrics.totalVendorItems}
                         </span>
                       </div>
                     </div>
-                  </div>
-
-                  <div className="mt-6 border-t border-border pt-4">
-                    <Button
-                      asChild
-                      className="w-full bg-gradient-brand text-brand-foreground whitespace-nowrap"
-                    >
-                      <Link to="/vendor">
-                        <Camera className="mr-2 h-4 w-4" />
-                        Publier une marchandise (photo)
-                      </Link>
-                    </Button>
                   </div>
                 </Card>
               </div>
@@ -1055,22 +1033,12 @@ function AdminDashboard() {
               <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-5 py-4">
                 <div>
                   <h2 className="text-base font-semibold text-foreground">
-                    Catalogue complet & marchandises vendeurs
+                    Catalogue complet & annonces publiées
                   </h2>
                   <p className="text-xs text-muted-foreground tabular-nums">
                     {filteredProducts.length} article(s) correspondant(s)
                   </p>
                 </div>
-                <Button
-                  asChild
-                  size="sm"
-                  className="bg-gradient-brand text-brand-foreground whitespace-nowrap shrink-0"
-                >
-                  <Link to="/vendor">
-                    <Camera className="mr-1.5 h-3.5 w-3.5" />
-                    Ajouter une marchandise
-                  </Link>
-                </Button>
               </div>
               <ProductDataTable
                 products={filteredProducts}
@@ -1188,7 +1156,7 @@ function ProductDataTable({
         <tbody className="divide-y divide-border">
           {products.map((p) => {
             const thumb = productImage(p);
-            const isVendorDirect = p.id.startsWith("lst-");
+            const isVendorDirect = p.id.startsWith("lst-") || p.id.startsWith("pub-");
             return (
               <tr key={p.id} className="h-12 hover:bg-secondary/30">
                 <td className="px-5 py-2">
@@ -1235,8 +1203,8 @@ function ProductDataTable({
                     {p.stock}
                   </span>
                 </td>
-                <td className="px-4 py-2 text-right font-semibold tabular-nums text-foreground">
-                  {formatPrice(p.price, p.currency)}
+                <td className="px-4 py-2 text-right">
+                  <ProductPrice amount={p.price} currency={p.currency} size="sm" align="right" />
                 </td>
                 <td className="px-5 py-2 text-right">
                   <span
@@ -1246,7 +1214,7 @@ function ProductDataTable({
                         : "bg-secondary text-secondary-foreground"
                     }`}
                   >
-                    {isVendorDirect ? "Vendeur" : "Catalogue"}
+                    {isVendorDirect ? "Utilisateur" : "Catalogue"}
                   </span>
                 </td>
               </tr>

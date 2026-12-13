@@ -93,33 +93,52 @@ async function verifyFirebaseIdToken(token: string): Promise<string | null> {
   }
 }
 
-export async function verifyVendorUploadAuth(authHeader: string | null): Promise<boolean> {
-  if (!authHeader || !authHeader.startsWith("Bearer ")) return false;
+export interface VerifiedUserIdentity {
+  uid: string;
+  provider: "firebase" | "supabase" | "admin";
+}
+
+export async function verifyUserIdentity(
+  authHeader: string | null,
+): Promise<VerifiedUserIdentity | null> {
+  if (!authHeader || !authHeader.startsWith("Bearer ")) return null;
   const token = authHeader.slice(7).trim();
-  if (!token) return false;
+  if (!token) return null;
 
   const { verifyAdminBearerToken } = await import("@/lib/admin-auth.server");
-  if (verifyAdminBearerToken(authHeader)) return true;
+  if (verifyAdminBearerToken(authHeader)) {
+    return { uid: "admin", provider: "admin" };
+  }
 
   const fbUid = await verifyFirebaseIdToken(token);
-  if (fbUid) return true;
+  if (fbUid) {
+    return { uid: fbUid, provider: "firebase" };
+  }
 
   try {
     const SUPABASE_URL = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
     const SUPABASE_KEY =
       process.env.SUPABASE_PUBLISHABLE_KEY || process.env.VITE_SUPABASE_PUBLISHABLE_KEY;
     if (!SUPABASE_URL || !SUPABASE_KEY) {
-      return token.length > 0;
+      return null;
     }
     const { createClient } = await import("@supabase/supabase-js");
     const sb = createClient(SUPABASE_URL, SUPABASE_KEY, {
       auth: { persistSession: false, autoRefreshToken: false },
     });
     const { data, error } = await sb.auth.getUser(token);
-    return !error && Boolean(data.user?.id);
+    if (!error && data.user?.id) {
+      return { uid: data.user.id, provider: "supabase" };
+    }
+    return null;
   } catch {
-    return false;
+    return null;
   }
+}
+
+export async function verifyVendorUploadAuth(authHeader: string | null): Promise<boolean> {
+  const identity = await verifyUserIdentity(authHeader);
+  return Boolean(identity);
 }
 
 export async function storeVendorImageFromDataUrl(

@@ -83,8 +83,8 @@ function LandingPage() {
                 <Link to="/products">Explorer les smartphones</Link>
               </Button>
               <Button asChild size="lg" variant="outline" className="border-brand-foreground/30 bg-transparent text-brand-foreground hover:bg-brand-foreground/10">
-                <Link to="/auth" search={{ mode: "vendor" } as never}>
-                  Vendre sur PHONEPAY <ArrowRight className="ml-2 h-4 w-4" />
+                <Link to="/vendor">
+                  Publier une marchandise <ArrowRight className="ml-2 h-4 w-4" />
                 </Link>
               </Button>
             </div>
@@ -178,7 +178,7 @@ function LandingPage() {
             </div>
             <div className="flex flex-wrap gap-3 md:justify-end">
               <Button asChild size="lg" className="bg-accent text-accent-foreground hover:bg-accent/90">
-                <Link to="/auth" search={{ mode: "vendor" } as never}>Devenir vendeur</Link>
+                <Link to="/vendor">Publier une marchandise</Link>
               </Button>
               <Button asChild size="lg" variant="outline" className="border-brand-foreground/30 bg-transparent text-brand-foreground hover:bg-brand-foreground/10">
                 <Link to="/auth">Se connecter</Link>

@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { ShoppingBag, Heart, MessageSquare, MapPin } from "lucide-react";
+import { ShoppingBag, Heart, Camera, MapPin } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { DashboardShell } from "@/components/dashboard-shell";
@@ -15,9 +15,9 @@ export const Route = createFileRoute("/_authenticated/account")({
 });
 
 const TILES = [
+  { icon: Camera, title: "Publier un produit", desc: "Ajouter marchandise & photo", to: "/vendor" },
   { icon: ShoppingBag, title: "Mes commandes", desc: "Suivi et historique", to: "#orders" },
   { icon: Heart, title: "Catalogue", desc: "Smartphones & filtres", to: "/products" },
-  { icon: MessageSquare, title: "Boutiques", desc: "Vendeurs vérifiés", to: "/shops" },
   { icon: MapPin, title: "Mon panier", desc: "Finaliser vos achats", to: "/cart" },
 ] as const;
 
@@ -58,7 +58,7 @@ function AccountPage() {
         orderNumber: String(o.order_number),
         status: String(o.status ?? "pending"),
         totalAmount: Number(o.total_amount ?? 0),
-        currency: String(o.currency ?? "XOF"),
+        currency: String(o.currency ?? "CDF"),
         summary: "",
       }));
     },

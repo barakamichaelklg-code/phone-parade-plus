@@ -49,6 +49,7 @@ export function SiteHeader() {
           <Link to="/" className="hover:text-foreground transition-colors whitespace-nowrap" activeOptions={{ exact: true }}>Accueil</Link>
           <Link to="/products" className="hover:text-foreground transition-colors whitespace-nowrap">Smartphones</Link>
           <Link to="/shops" className="hover:text-foreground transition-colors whitespace-nowrap">Boutiques</Link>
+          <Link to="/vendor" className="hover:text-foreground transition-colors whitespace-nowrap">Publier</Link>
           <Link to="/" hash="how" className="hover:text-foreground transition-colors whitespace-nowrap">Comment ça marche</Link>
         </nav>
 

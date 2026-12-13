@@ -18,9 +18,10 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { ProductMedia } from "@/components/product-media";
+import { ProductPrice } from "@/components/product-price";
 import { useCart } from "@/hooks/use-cart";
 import type { CatalogProduct } from "@/lib/catalog";
-import { formatPrice } from "@/lib/format";
+import { convertCurrency, formatPrice } from "@/lib/format";
 import { CAMERA_FEATURE_LABELS, extractPhoneSpecs } from "@/lib/smartphone-assets";
 
 export interface PhoneComparisonModalProps {
@@ -99,7 +100,9 @@ export function PhoneComparisonModal({
         section: "overview",
         label: "Prix",
         values: specsByProduct.map(({ product }) => formatPrice(product.price, product.currency)),
-        highlightIndex: minNumericIndex(specsByProduct.map(({ product }) => product.price)),
+        highlightIndex: minNumericIndex(
+          specsByProduct.map(({ product }) => convertCurrency(product.price, product.currency, "CDF")),
+        ),
         highlightNote: "Meilleur prix",
       },
       {
@@ -344,9 +347,7 @@ export function PhoneComparisonModal({
                           >
                             {p.title}
                           </Link>
-                          <div className="text-base font-bold tabular-nums text-foreground">
-                            {formatPrice(p.price, p.currency)}
-                          </div>
+                          <ProductPrice amount={p.price} currency={p.currency} size="sm" />
                         </div>
 
                         <Button

@@ -3,7 +3,7 @@ import { ShoppingCart, Star, Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { ProductMedia } from "@/components/product-media";
-import { formatPrice } from "@/lib/format";
+import { ProductPrice } from "@/components/product-price";
 import { useCart } from "@/hooks/use-cart";
 import { extractPhoneSpecs } from "@/lib/smartphone-assets";
 
@@ -78,18 +78,15 @@ export function ProductCard({ product, compared, onToggleCompare }: ProductCardP
 
         <div className="mt-auto flex items-end justify-between gap-2 border-t border-border/60 pt-3">
           <div className="min-w-0">
-            <div className="text-base font-bold tabular-nums text-foreground">
-              {formatPrice(product.price, product.currency)}
-            </div>
-            <div className="flex items-center gap-1.5 text-xs tabular-nums">
-              {product.compare_at_price && product.compare_at_price > product.price ? (
-                <>
-                  <span className="text-muted-foreground line-through">
-                    {formatPrice(product.compare_at_price, product.currency)}
-                  </span>
-                  {discount && <span className="font-semibold text-brand">-{discount}%</span>}
-                </>
-              ) : product.stock === 0 ? (
+            <ProductPrice
+              amount={product.price}
+              compareAtAmount={product.compare_at_price}
+              currency={product.currency}
+              size="sm"
+            />
+            <div className="mt-0.5 flex items-center gap-1.5 text-xs tabular-nums">
+              {discount && <span className="font-semibold text-brand">-{discount}%</span>}
+              {product.stock === 0 ? (
                 <span className="font-medium text-destructive">Rupture de stock</span>
               ) : (
                 <span className="text-muted-foreground">{product.stock} en stock</span>

@@ -4,13 +4,17 @@ import { auth } from "@/lib/firebase";
 
 export const Route = createFileRoute("/_authenticated")({
   ssr: false,
-  beforeLoad: async () => {
+  beforeLoad: async ({ location }) => {
     await auth.authStateReady();
     if (auth.currentUser) {
       return { user: auth.currentUser };
     }
     const { data, error } = await supabase.auth.getUser();
-    if (error || !data.user) throw redirect({ to: "/auth" });
+    if (error || !data.user) {
+      const next =
+        location.pathname === "/vendor" ? ("/vendor" as const) : ("/account" as const);
+      throw redirect({ to: "/auth", search: { next } });
+    }
     return { user: data.user };
   },
   component: () => <Outlet />,

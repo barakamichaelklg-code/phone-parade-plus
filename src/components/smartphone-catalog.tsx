@@ -28,9 +28,10 @@ import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
 import { ProductCard, type ProductCardData } from "@/components/product-card";
 import { ProductMedia } from "@/components/product-media";
+import { ProductPrice } from "@/components/product-price";
 import { useCart } from "@/hooks/use-cart";
 import { fetchBrands, fetchCategories, fetchProducts, type CatalogProduct } from "@/lib/catalog";
-import { formatPrice } from "@/lib/format";
+import { convertCurrency, formatPrice } from "@/lib/format";
 import {
   CAMERA_FEATURE_LABELS,
   extractPhoneSpecs,
@@ -77,10 +78,10 @@ const CAMERA_MP_THRESHOLDS = [
 ] as const;
 
 const PRICE_PRESETS = [
-  { label: "< 150 000", min: undefined, max: 150000 },
-  { label: "150k – 400k", min: 150000, max: 400000 },
-  { label: "400k – 700k", min: 400000, max: 700000 },
-  { label: "700 000+", min: 700000, max: undefined },
+  { label: "< 500 000 FC", min: undefined, max: 500000 },
+  { label: "500k – 1,5M FC", min: 500000, max: 1500000 },
+  { label: "1,5M – 3M FC", min: 1500000, max: 3000000 },
+  { label: "3 000 000+ FC", min: 3000000, max: undefined },
 ] as const;
 
 const SORTS: { value: CatalogSort; label: string }[] = [
@@ -149,11 +150,11 @@ export function SmartphoneCatalog({
   }, [allProductsQuery.data, activeCategory]);
 
   const priceBounds = useMemo(() => {
-    if (scopedBaseProducts.length === 0) return { min: 0, max: 1000000 };
-    const prices = scopedBaseProducts.map((p) => p.price);
-    const min = Math.floor(Math.min(...prices) / 10000) * 10000;
-    const max = Math.ceil(Math.max(...prices) / 10000) * 10000;
-    return { min, max: Math.max(max, min + 50000) };
+    if (scopedBaseProducts.length === 0) return { min: 0, max: 5000000 };
+    const prices = scopedBaseProducts.map((p) => convertCurrency(p.price, p.currency, "CDF"));
+    const min = Math.floor(Math.min(...prices) / 50000) * 50000;
+    const max = Math.ceil(Math.max(...prices) / 50000) * 50000;
+    return { min, max: Math.max(max, min + 100000) };
   }, [scopedBaseProducts]);
 
   const facetCounts = useMemo(() => {
@@ -216,8 +217,9 @@ export function SmartphoneCatalog({
         if (!p.brands?.slug || !selectedBrands.includes(p.brands.slug)) return false;
       }
 
-      if (filters.min !== undefined && p.price < filters.min) return false;
-      if (filters.max !== undefined && p.price > filters.max) return false;
+      const priceInCdf = convertCurrency(p.price, p.currency, "CDF");
+      if (filters.min !== undefined && priceInCdf < filters.min) return false;
+      if (filters.max !== undefined && priceInCdf > filters.max) return false;
 
       if (selectedRam.length > 0) {
         if (specs.ramGb === null || !selectedRam.includes(String(specs.ramGb))) return false;
@@ -240,9 +242,9 @@ export function SmartphoneCatalog({
     list = [...list].sort((a, b) => {
       switch (sort) {
         case "price_asc":
-          return a.price - b.price;
+          return convertCurrency(a.price, a.currency, "CDF") - convertCurrency(b.price, b.currency, "CDF");
         case "price_desc":
-          return b.price - a.price;
+          return convertCurrency(b.price, b.currency, "CDF") - convertCurrency(a.price, a.currency, "CDF");
         case "rating":
           return (b.rating ?? 0) - (a.rating ?? 0);
         case "popular":
@@ -355,7 +357,7 @@ export function SmartphoneCatalog({
 
       <div>
         <div className="mb-2 flex items-center justify-between">
-          <h3 className="text-sm font-semibold text-foreground">Prix (XOF)</h3>
+          <h3 className="text-sm font-semibold text-foreground">Prix (FC)</h3>
           {(filters.min !== undefined || filters.max !== undefined) && (
             <button
               type="button"
@@ -367,13 +369,13 @@ export function SmartphoneCatalog({
           )}
         </div>
         <div className="mb-3 flex items-center justify-between text-xs text-muted-foreground tabular-nums">
-          <span>{formatPrice(sliderMin)}</span>
-          <span>{formatPrice(sliderMax)}</span>
+          <span>{formatPrice(sliderMin, "CDF")}</span>
+          <span>{formatPrice(sliderMax, "CDF")}</span>
         </div>
         <Slider
           min={priceBounds.min}
           max={priceBounds.max}
-          step={10000}
+          step={50000}
           value={[sliderMin, sliderMax]}
           onValueChange={([nextMin, nextMax]) => {
             updateFilters({
@@ -392,7 +394,7 @@ export function SmartphoneCatalog({
               id="price-min"
               type="number"
               min={0}
-              step={10000}
+              step={50000}
               placeholder="Min"
               className="h-9 tabular-nums"
               value={filters.min ?? ""}
@@ -410,7 +412,7 @@ export function SmartphoneCatalog({
               id="price-max"
               type="number"
               min={0}
-              step={10000}
+              step={50000}
               placeholder="Max"
               className="h-9 tabular-nums"
               value={filters.max ?? ""}
@@ -772,8 +774,8 @@ export function SmartphoneCatalog({
               })}
               {(filters.min !== undefined || filters.max !== undefined) && (
                 <ActiveFilterTag
-                  label={`Prix : ${filters.min ? formatPrice(filters.min) : "0"} – ${
-                    filters.max ? formatPrice(filters.max) : "Max"
+                  label={`Prix : ${filters.min ? formatPrice(filters.min, "CDF") : "0 FC"} – ${
+                    filters.max ? formatPrice(filters.max, "CDF") : "Max"
                   }`}
                   onRemove={() => updateFilters({ min: undefined, max: undefined })}
                 />
@@ -912,10 +914,8 @@ export function SmartphoneCatalog({
 
                     <div className="flex shrink-0 flex-row items-center justify-between gap-3 border-t border-border/60 pt-3 sm:flex-col sm:items-end sm:border-t-0 sm:pt-0">
                       <div className="text-left sm:text-right">
-                        <div className="text-lg font-bold tabular-nums">
-                          {formatPrice(p.price, p.currency)}
-                        </div>
-                        <div className="text-xs tabular-nums">
+                        <ProductPrice amount={p.price} currency={p.currency} size="md" align="right" />
+                        <div className="mt-0.5 text-xs tabular-nums">
                           {p.stock > 0 ? (
                             <span className="text-muted-foreground">{p.stock} en stock</span>
                           ) : (

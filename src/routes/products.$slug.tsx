@@ -9,9 +9,10 @@ import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Separator } from "@/components/ui/separator";
 import { ProductMedia } from "@/components/product-media";
+import { ProductPrice } from "@/components/product-price";
 import { PhoneComparisonModal } from "@/components/phone-comparison-modal";
 import { fetchProductBySlug, fetchProducts, fetchReviews, productImage, type CatalogProduct } from "@/lib/catalog";
-import { formatPrice, formatDate } from "@/lib/format";
+import { formatDate } from "@/lib/format";
 import { useCart } from "@/hooks/use-cart";
 import { extractPhoneSpecs } from "@/lib/smartphone-assets";
 
@@ -178,13 +179,13 @@ function ProductDetail() {
               )}
             </div>
 
-            <div className="mt-6 flex items-end gap-3">
-              <span className="text-3xl font-bold">{formatPrice(product.price, product.currency)}</span>
-              {product.compare_at_price && (
-                <span className="pb-1 text-muted-foreground line-through">
-                  {formatPrice(product.compare_at_price, product.currency)}
-                </span>
-              )}
+            <div className="mt-6">
+              <ProductPrice
+                amount={product.price}
+                compareAtAmount={product.compare_at_price}
+                currency={product.currency}
+                size="lg"
+              />
             </div>
             <p className="mt-2 text-sm">
               {product.stock > 0 ? (

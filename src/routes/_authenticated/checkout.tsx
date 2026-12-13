@@ -14,11 +14,18 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { useCart } from "@/hooks/use-cart";
 import { useAuth } from "@/hooks/use-auth";
 import { supabase } from "@/integrations/supabase/client";
-import { formatPrice, PAYMENT_METHOD_LABELS } from "@/lib/format";
+import {
+  convertCurrency,
+  formatPrice,
+  normalizeDisplayCurrency,
+  PAYMENT_METHOD_LABELS,
+  type DisplayCurrency,
+} from "@/lib/format";
 import { productImage } from "@/lib/catalog";
 import { clearFirestoreActiveCart, createFirestoreOrder } from "@/lib/firebase-store";
 
-const SHIPPING = 2000;
+const SHIPPING_CDF = 5000;
+const SHIPPING_USD = 5;
 
 type PaymentMethod =
   | "mobile_money"
@@ -46,7 +53,7 @@ export const Route = createFileRoute("/_authenticated/checkout")({
 
 function CheckoutPage() {
   const { user, authProvider } = useAuth();
-  const { items, subtotal } = useCart();
+  const { items, subtotal, subtotalCurrency } = useCart();
   const qc = useQueryClient();
   const navigate = useNavigate();
 
@@ -61,7 +68,12 @@ function CheckoutPage() {
   const [method, setMethod] = useState<PaymentMethod>("mobile_money");
   const set = (k: keyof typeof form, v: string) => setForm((f) => ({ ...f, [k]: v }));
 
-  const total = subtotal + (items.length ? SHIPPING : 0);
+  const shippingAmount = items.length
+    ? subtotalCurrency === "USD"
+      ? SHIPPING_USD
+      : SHIPPING_CDF
+    : 0;
+  const total = subtotal + shippingAmount;
 
   const placeOrder = useMutation({
     mutationFn: async () => {
@@ -78,7 +90,22 @@ function CheckoutPage() {
       if (authProvider === "firebase") {
         const created: string[] = [];
         for (const [shopId, shopItems] of byShop) {
-          const sub = shopItems.reduce((s, i) => s + (i.products?.price ?? 0) * i.quantity, 0);
+          const shopAllUsd = shopItems.every(
+            (i) => normalizeDisplayCurrency(i.products?.currency) === "USD",
+          );
+          const shopCurrency: DisplayCurrency = shopAllUsd ? "USD" : "CDF";
+          const shopShipping = shopCurrency === "USD" ? SHIPPING_USD : SHIPPING_CDF;
+          const sub = shopItems.reduce(
+            (s, i) =>
+              s +
+              convertCurrency(
+                i.products?.price ?? 0,
+                i.products?.currency ?? "CDF",
+                shopCurrency,
+              ) *
+                i.quantity,
+            0,
+          );
           const orderNumber = `PP-${Date.now().toString(36).toUpperCase()}-${Math.floor(Math.random() * 900 + 100)}`;
           const itemsSummary = shopItems
             .map((i) => `${i.quantity}x ${i.products?.title ?? "Smartphone"}`)
@@ -91,9 +118,9 @@ function CheckoutPage() {
             paymentMethod: method,
             status: method === "cash_on_delivery" ? "pending" : "paid",
             subtotal: sub,
-            shippingAmount: SHIPPING,
-            totalAmount: sub + SHIPPING,
-            currency: shopItems[0]?.products?.currency ?? "XOF",
+            shippingAmount: shopShipping,
+            totalAmount: sub + shopShipping,
+            currency: shopCurrency,
             shippingCity: form.city,
             shippingCountry: form.country,
             itemsCount,
@@ -117,7 +144,22 @@ function CheckoutPage() {
 
       const created: string[] = [];
       for (const [shopId, shopItems] of byShop) {
-        const sub = shopItems.reduce((s, i) => s + (i.products?.price ?? 0) * i.quantity, 0);
+        const shopAllUsd = shopItems.every(
+          (i) => normalizeDisplayCurrency(i.products?.currency) === "USD",
+        );
+        const shopCurrency: DisplayCurrency = shopAllUsd ? "USD" : "CDF";
+        const shopShipping = shopCurrency === "USD" ? SHIPPING_USD : SHIPPING_CDF;
+        const sub = shopItems.reduce(
+          (s, i) =>
+            s +
+            convertCurrency(
+              i.products?.price ?? 0,
+              i.products?.currency ?? "CDF",
+              shopCurrency,
+            ) *
+              i.quantity,
+          0,
+        );
         const { data: order, error: orderErr } = await supabase
           .from("orders")
           .insert({
@@ -126,10 +168,10 @@ function CheckoutPage() {
             shop_id: shopId,
             address_id: address.id,
             subtotal: sub,
-            shipping_amount: SHIPPING,
+            shipping_amount: shopShipping,
             discount_amount: 0,
-            total_amount: sub + SHIPPING,
-            currency: shopItems[0]?.products?.currency ?? "XOF",
+            total_amount: sub + shopShipping,
+            currency: shopCurrency,
           })
           .select("id, order_number")
           .single();
@@ -141,9 +183,18 @@ function CheckoutPage() {
             product_id: i.product_id,
             product_title: i.products?.title ?? "Produit",
             product_image: productImage(i.products ?? {}),
-            unit_price: i.products?.price ?? 0,
+            unit_price: convertCurrency(
+              i.products?.price ?? 0,
+              i.products?.currency ?? "CDF",
+              shopCurrency,
+            ),
             quantity: i.quantity,
-            subtotal: (i.products?.price ?? 0) * i.quantity,
+            subtotal:
+              convertCurrency(
+                i.products?.price ?? 0,
+                i.products?.currency ?? "CDF",
+                shopCurrency,
+              ) * i.quantity,
           })),
         );
         if (itemsErr) throw itemsErr;
@@ -151,8 +202,8 @@ function CheckoutPage() {
         const { error: payErr } = await supabase.from("payments").insert({
           order_id: order.id,
           method,
-          amount: sub + SHIPPING,
-          currency: shopItems[0]?.products?.currency ?? "XOF",
+          amount: sub + shopShipping,
+          currency: shopCurrency,
           status: method === "cash_on_delivery" ? "pending" : "paid",
           paid_at: method === "cash_on_delivery" ? null : new Date().toISOString(),
         });
@@ -250,7 +301,12 @@ function CheckoutPage() {
                   <span className="line-clamp-2 text-muted-foreground">
                     {i.quantity} × {i.products?.title}
                   </span>
-                  <span className="font-medium">{formatPrice((i.products?.price ?? 0) * i.quantity)}</span>
+                  <span className="font-medium tabular-nums">
+                    {formatPrice(
+                      (i.products?.price ?? 0) * i.quantity,
+                      i.products?.currency ?? "CDF",
+                    )}
+                  </span>
                 </div>
               ))}
             </div>
@@ -258,17 +314,17 @@ function CheckoutPage() {
             <div className="space-y-2 text-sm">
               <div className="flex justify-between">
                 <span className="text-muted-foreground">Sous-total</span>
-                <span>{formatPrice(subtotal)}</span>
+                <span className="tabular-nums">{formatPrice(subtotal, subtotalCurrency)}</span>
               </div>
               <div className="flex justify-between">
                 <span className="text-muted-foreground">Livraison</span>
-                <span>{formatPrice(items.length ? SHIPPING : 0)}</span>
+                <span className="tabular-nums">{formatPrice(shippingAmount, subtotalCurrency)}</span>
               </div>
             </div>
             <Separator className="my-4" />
             <div className="flex justify-between text-lg font-bold">
               <span>Total</span>
-              <span>{formatPrice(total)}</span>
+              <span className="tabular-nums">{formatPrice(total, subtotalCurrency)}</span>
             </div>
             <Button
               className="mt-5 w-full bg-gradient-brand text-brand-foreground shadow-brand"

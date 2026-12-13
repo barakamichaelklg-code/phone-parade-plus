@@ -33,7 +33,8 @@ import {
   deleteFirestoreVendorListing,
   fetchVendorListingsByOwner,
 } from "@/lib/firebase-store";
-import { formatPrice } from "@/lib/format";
+import { convertCurrency, formatPrice, type DisplayCurrency } from "@/lib/format";
+import { ProductPrice } from "@/components/product-price";
 
 export const Route = createFileRoute("/_authenticated/vendor")({
   head: () => ({ meta: [{ title: "Dashboard vendeur — PHONEPAY" }] }),
@@ -108,6 +109,7 @@ function VendorDashboard() {
   const [shopName, setShopName] = useState(defaultShopName || "Ma Boutique PHONEPAY");
   const [title, setTitle] = useState("");
   const [brand, setBrand] = useState("Samsung");
+  const [currency, setCurrency] = useState<DisplayCurrency>("CDF");
   const [price, setPrice] = useState("");
   const [stock, setStock] = useState("5");
   const [ram, setRam] = useState("");
@@ -140,45 +142,73 @@ function VendorDashboard() {
         }));
       }
 
+      const supabaseItems: VendorProductItem[] = [];
       const { data: shops } = await supabase
         .from("shops")
         .select("id, name")
         .eq("owner_id", user.id);
       const shopIds = (shops ?? []).map((s) => s.id);
-      if (shopIds.length === 0) return [];
+      if (shopIds.length > 0) {
+        const { data: prods, error } = await supabase
+          .from("products")
+          .select("id, title, price, currency, stock, ram, memory, shops(name), brands(name), product_images(url, sort_order)")
+          .in("shop_id", shopIds)
+          .order("created_at", { ascending: false });
+        if (!error && prods) {
+          for (const p of prods) {
+            const row = p as unknown as {
+              id: string;
+              title: string;
+              price: number;
+              currency: string;
+              stock: number;
+              ram?: string | null;
+              memory?: string | null;
+              shops?: { name: string } | null;
+              brands?: { name: string } | null;
+              product_images?: { url: string; sort_order: number }[] | null;
+            };
+            supabaseItems.push({
+              id: row.id,
+              title: row.title,
+              shopName: row.shops?.name ?? "Ma Boutique",
+              brand: row.brands?.name ?? "Smartphone",
+              price: Number(row.price),
+              currency: row.currency || "CDF",
+              stock: Number(row.stock),
+              imageUrl: row.product_images?.[0]?.url ?? "",
+              ram: row.ram ?? undefined,
+              memory: row.memory ?? undefined,
+            });
+          }
+        }
+      }
 
-      const { data: prods, error } = await supabase
-        .from("products")
-        .select("id, title, price, currency, stock, ram, memory, shops(name), brands(name), product_images(url, sort_order)")
-        .in("shop_id", shopIds)
-        .order("created_at", { ascending: false });
-      if (error) throw error;
-      return (prods ?? []).map((p) => {
-        const row = p as unknown as {
-          id: string;
-          title: string;
-          price: number;
-          currency: string;
-          stock: number;
-          ram?: string | null;
-          memory?: string | null;
-          shops?: { name: string } | null;
-          brands?: { name: string } | null;
-          product_images?: { url: string; sort_order: number }[] | null;
-        };
-        return {
-          id: row.id,
-          title: row.title,
-          shopName: row.shops?.name ?? "Ma Boutique",
-          brand: row.brands?.name ?? "Smartphone",
-          price: Number(row.price),
-          currency: row.currency || "XOF",
-          stock: Number(row.stock),
-          imageUrl: row.product_images?.[0]?.url ?? "",
-          ram: row.ram ?? undefined,
-          memory: row.memory ?? undefined,
-        };
+      const res = await fetch(`/api/public-listings?ownerId=${encodeURIComponent(user.id)}`, {
+        cache: "no-store",
       });
+      if (res.ok) {
+        const payload = (await res.json()) as {
+          items?: {
+            id: string;
+            title: string;
+            shopName: string;
+            brand: string;
+            price: number;
+            currency: string;
+            stock: number;
+            imageUrl: string;
+            ram?: string;
+            memory?: string;
+            camera?: string;
+          }[];
+        };
+        for (const item of payload.items ?? []) {
+          supabaseItems.push(item);
+        }
+      }
+
+      return supabaseItems;
     },
   });
 
@@ -243,7 +273,7 @@ function VendorDashboard() {
           title: title.trim(),
           brand,
           price: numPrice,
-          currency: "XOF",
+          currency,
           stock: numStock,
           ram: ram.trim() || undefined,
           memory: memory.trim() || undefined,
@@ -255,6 +285,7 @@ function VendorDashboard() {
         return;
       }
 
+      // For Supabase users: try native shop+product if vendor role exists, otherwise save publicly via verified API
       const { data: existingShops } = await supabase
         .from("shops")
         .select("id")
@@ -264,7 +295,7 @@ function VendorDashboard() {
       let shopId = existingShops?.[0]?.id;
       if (!shopId) {
         const shopSlug = `shop-${user.id.slice(0, 8)}-${Date.now().toString(36)}`;
-        const { data: createdShop, error: shopErr } = await supabase
+        const { data: createdShop } = await supabase
           .from("shops")
           .insert({
             owner_id: user.id,
@@ -274,43 +305,70 @@ function VendorDashboard() {
           })
           .select("id")
           .single();
-        if (shopErr) throw shopErr;
-        shopId = createdShop.id;
+        if (createdShop?.id) shopId = createdShop.id;
       }
 
-      const prodSlug = `${title
-        .trim()
-        .toLowerCase()
-        .replace(/[^a-z0-9]+/g, "-")
-        .replace(/^-|-$/g, "")}-${Date.now().toString(36)}`;
+      if (shopId) {
+        const prodSlug = `${title
+          .trim()
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, "-")
+          .replace(/^-|-$/g, "")}-${Date.now().toString(36)}`;
 
-      const { data: createdProd, error: prodErr } = await supabase
-        .from("products")
-        .insert({
-          shop_id: shopId,
+        const { data: createdProd, error: prodErr } = await supabase
+          .from("products")
+          .insert({
+            shop_id: shopId,
+            title: title.trim(),
+            slug: prodSlug,
+            description: description.trim() || null,
+            price: numPrice,
+            currency,
+            stock: Math.round(numStock),
+            ram: ram.trim() || null,
+            memory: memory.trim() || null,
+            is_active: true,
+          })
+          .select("id")
+          .single();
+        if (!prodErr && createdProd?.id) {
+          await supabase.from("product_images").insert({
+            product_id: createdProd.id,
+            url: finalPhoto,
+            sort_order: 0,
+          });
+          return;
+        }
+      }
+
+      const bearerToken = session?.access_token ?? "";
+      const res = await fetch("/api/public-listings", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...(bearerToken ? { Authorization: `Bearer ${bearerToken}` } : {}),
+        },
+        body: JSON.stringify({
+          shopName: shopName.trim() || "Boutique PHONEPAY",
           title: title.trim(),
-          slug: prodSlug,
-          description: description.trim() || null,
+          brand,
           price: numPrice,
-          currency: "XOF",
+          currency,
           stock: Math.round(numStock),
-          ram: ram.trim() || null,
-          memory: memory.trim() || null,
-          is_active: true,
-        })
-        .select("id")
-        .single();
-      if (prodErr) throw prodErr;
-
-      const { error: imgErr } = await supabase.from("product_images").insert({
-        product_id: createdProd.id,
-        url: finalPhoto,
-        sort_order: 0,
+          ram: ram.trim() || undefined,
+          memory: memory.trim() || undefined,
+          camera: camera.trim() || undefined,
+          description: description.trim() || undefined,
+          imageUrl: finalPhoto,
+        }),
       });
-      if (imgErr) throw imgErr;
+      const payload = (await res.json()) as { error?: string };
+      if (!res.ok) {
+        throw new Error(payload.error || "Publication impossible.");
+      }
     },
     onSuccess: () => {
-      toast.success("Marchandise publiée avec sa photo !");
+      toast.success("Marchandise publiée et visible par tout le monde !");
       setTitle("");
       setPrice("");
       setStock("5");
@@ -323,6 +381,7 @@ function VendorDashboard() {
       if (fileInputRef.current) fileInputRef.current.value = "";
       qc.invalidateQueries({ queryKey: ["vendor-listings"] });
       qc.invalidateQueries({ queryKey: ["products"] });
+      qc.invalidateQueries({ queryKey: ["catalog-all-products"] });
     },
     onError: (err: Error) => {
       toast.error(err.message || "Publication impossible.");
@@ -331,6 +390,18 @@ function VendorDashboard() {
 
   const deleteMutation = useMutation({
     mutationFn: async (id: string) => {
+      if (id.startsWith("pub-")) {
+        const bearerToken =
+          authProvider === "firebase" && firebaseUser
+            ? await firebaseUser.getIdToken()
+            : session?.access_token ?? "";
+        const res = await fetch(`/api/public-listings?id=${encodeURIComponent(id)}`, {
+          method: "DELETE",
+          headers: bearerToken ? { Authorization: `Bearer ${bearerToken}` } : {},
+        });
+        if (!res.ok) throw new Error("Suppression impossible.");
+        return;
+      }
       if (authProvider === "firebase") {
         await deleteFirestoreVendorListing(id);
         return;
@@ -342,20 +413,24 @@ function VendorDashboard() {
       toast.success("Article supprimé.");
       qc.invalidateQueries({ queryKey: ["vendor-listings"] });
       qc.invalidateQueries({ queryKey: ["products"] });
+      qc.invalidateQueries({ queryKey: ["catalog-all-products"] });
     },
     onError: () => toast.error("Suppression impossible."),
   });
 
   const listings = listingsQuery.data ?? [];
   const totalStock = listings.reduce((sum, item) => sum + item.stock, 0);
-  const totalValue = listings.reduce((sum, item) => sum + item.price * item.stock, 0);
+  const totalValue = listings.reduce(
+    (sum, item) => sum + convertCurrency(item.price, item.currency, "CDF") * item.stock,
+    0,
+  );
   const previewSrc = imagePreview || (isSafeDisplayImageUrl(imageUrl) ? imageUrl : "");
 
   return (
     <DashboardShell
-      title="Espace vendeur"
-      subtitle="Publiez vos smartphones et marchandises avec leurs photos directement dans le catalogue."
-      badge="Vendeur"
+      title="Publier une marchandise"
+      subtitle="Ouvert à tous les utilisateurs : publiez votre produit et sa photo, ils seront immédiatement visibles par tout le monde."
+      badge="Tous les utilisateurs"
     >
       <div className="mb-6 grid gap-4 md:grid-cols-3">
         <Card className="border border-border p-5">
@@ -383,7 +458,7 @@ function VendorDashboard() {
               <TrendingUp className="h-4 w-4" />
             </span>
           </div>
-          <div className="mt-2 text-2xl font-bold tabular-nums">{formatPrice(totalValue)}</div>
+          <div className="mt-2 text-2xl font-bold tabular-nums">{formatPrice(totalValue, "CDF")}</div>
         </Card>
       </div>
 
@@ -491,7 +566,7 @@ function VendorDashboard() {
               </div>
             </div>
 
-            <div className="grid gap-4 sm:grid-cols-3">
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
               <div className="space-y-1.5">
                 <Label>Marque</Label>
                 <Select value={brand} onValueChange={setBrand}>
@@ -508,13 +583,27 @@ function VendorDashboard() {
                 </Select>
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="vendor-price">Prix (XOF)</Label>
+                <Label>Devise</Label>
+                <Select value={currency} onValueChange={(v) => setCurrency(v as DisplayCurrency)}>
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="CDF">Franc congolais (FC)</SelectItem>
+                    <SelectItem value="USD">Dollar ($)</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="vendor-price">
+                  Prix ({currency === "USD" ? "$" : "FC"})
+                </Label>
                 <Input
                   id="vendor-price"
                   type="number"
                   min={0}
-                  step={500}
-                  placeholder="450000"
+                  step={currency === "USD" ? "0.01" : "500"}
+                  placeholder={currency === "USD" ? "850" : "450000"}
                   value={price}
                   onChange={(e) => setPrice(e.target.value)}
                   required
@@ -642,8 +731,8 @@ function VendorDashboard() {
                     <div className="text-xs text-muted-foreground">
                       {item.brand} · {item.shopName} · Stock {item.stock}
                     </div>
-                    <div className="mt-1 text-sm font-bold text-brand tabular-nums">
-                      {formatPrice(item.price, item.currency)}
+                    <div className="mt-1">
+                      <ProductPrice amount={item.price} currency={item.currency} size="sm" />
                     </div>
                   </div>
                   <Button

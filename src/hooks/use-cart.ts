@@ -9,6 +9,11 @@ import {
   updateFirestoreCartItem,
   upsertFirestoreCartItem,
 } from "@/lib/firebase-store";
+import {
+  convertCurrency,
+  normalizeDisplayCurrency,
+  type DisplayCurrency,
+} from "@/lib/format";
 
 const CART_SELECT =
   "id, quantity, saved_for_later, product_id, products(id, title, slug, price, currency, stock, shop_id, shops(id, name, slug), product_images(url, sort_order))";
@@ -82,7 +87,40 @@ export function useCart() {
 
       if (authProvider === "firebase") {
         let prod: CatalogProduct | null = null;
-        if (productId.startsWith("lst-")) {
+        if (productId.startsWith("pub-")) {
+          const res = await fetch(`/api/public-listings?id=${encodeURIComponent(productId)}`, {
+            cache: "no-store",
+          });
+          if (res.ok) {
+            const { item } = (await res.json()) as {
+              item?: {
+                id: string;
+                ownerId: string;
+                shopName: string;
+                title: string;
+                price: number;
+                currency: string;
+                stock: number;
+                imageUrl: string;
+              };
+            };
+            if (item) {
+              prod = {
+                id: item.id,
+                title: item.title,
+                slug: item.id,
+                price: item.price,
+                currency: item.currency || "CDF",
+                stock: item.stock,
+                sales_count: 0,
+                shop_id: item.ownerId,
+                created_at: new Date().toISOString(),
+                product_images: item.imageUrl ? [{ url: item.imageUrl, sort_order: 0 }] : null,
+                shops: { id: item.ownerId, name: item.shopName, slug: item.ownerId },
+              };
+            }
+          }
+        } else if (productId.startsWith("lst-")) {
           const { doc, getDoc } = await import("firebase/firestore");
           const { db } = await import("@/lib/firebase");
           const snap = await getDoc(doc(db, "vendor_listings", productId));
@@ -93,7 +131,7 @@ export function useCart() {
               title: String(d.title ?? ""),
               slug: snap.id,
               price: Number(d.price ?? 0),
-              currency: String(d.currency ?? "XOF"),
+              currency: String(d.currency ?? "CDF"),
               stock: Number(d.stock ?? 0),
               sales_count: 0,
               shop_id: String(d.vendorId ?? ""),
@@ -128,6 +166,10 @@ export function useCart() {
         return;
       }
 
+      if (productId.startsWith("lst-") || productId.startsWith("pub-")) {
+        throw new Error("Connectez-vous avec Google pour commander une annonce directe.");
+      }
+
       const existing = (query.data ?? []).find((i) => i.product_id === productId && !i.saved_for_later);
       if (existing) {
         const { error } = await supabase
@@ -147,7 +189,11 @@ export function useCart() {
       toast.success("Produit ajouté au panier");
     },
     onError: (e: Error) =>
-      toast.error(e.message === "auth" ? "Connectez-vous pour ajouter au panier" : "Impossible d'ajouter au panier"),
+      toast.error(
+        e.message === "auth"
+          ? "Connectez-vous pour ajouter au panier"
+          : e.message || "Impossible d'ajouter au panier",
+      ),
   });
 
   const updateItem = useMutation({
@@ -185,8 +231,32 @@ export function useCart() {
 
   const items = (query.data ?? []).filter((i) => !i.saved_for_later);
   const saved = (query.data ?? []).filter((i) => i.saved_for_later);
-  const subtotal = items.reduce((sum, i) => sum + (i.products?.price ?? 0) * i.quantity, 0);
+  const allUsd =
+    items.length > 0 &&
+    items.every((i) => normalizeDisplayCurrency(i.products?.currency) === "USD");
+  const subtotalCurrency: DisplayCurrency = allUsd ? "USD" : "CDF";
+  const subtotal = items.reduce(
+    (sum, i) =>
+      sum +
+      convertCurrency(
+        i.products?.price ?? 0,
+        i.products?.currency ?? "CDF",
+        subtotalCurrency,
+      ) *
+        i.quantity,
+    0,
+  );
   const count = items.reduce((sum, i) => sum + i.quantity, 0);
 
-  return { items, saved, subtotal, count, isLoading: query.isLoading, addItem, updateItem, removeItem };
+  return {
+    items,
+    saved,
+    subtotal,
+    subtotalCurrency,
+    count,
+    isLoading: query.isLoading,
+    addItem,
+    updateItem,
+    removeItem,
+  };
 }
