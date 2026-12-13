@@ -131,6 +131,43 @@ export async function fetchProducts(
 
   let items = (data ?? []) as unknown as CatalogProduct[];
 
+  if (typeof window !== "undefined" && !filters.shopId && !filters.featured) {
+    try {
+      const { fetchActiveVendorListings } = await import("@/lib/firebase-store");
+      const vendorDocs = await fetchActiveVendorListings(40);
+      const mappedVendorItems: CatalogProduct[] = vendorDocs.map((v) => ({
+        id: v.id,
+        title: v.title,
+        slug: v.id,
+        description: v.description ?? null,
+        price: v.price,
+        currency: v.currency || "XOF",
+        stock: v.stock,
+        ram: v.ram ?? null,
+        memory: v.memory ?? null,
+        camera_specs: v.camera ?? null,
+        sales_count: 0,
+        rating: 5,
+        shop_id: v.vendorId,
+        created_at: v.createdAt ? v.createdAt.toISOString() : new Date().toISOString(),
+        product_images: v.imageUrl ? [{ url: v.imageUrl, sort_order: 0 }] : null,
+        shops: { id: v.vendorId, name: v.shopName, slug: v.vendorId },
+        brands: { id: v.brand.toLowerCase(), name: v.brand, slug: v.brand.toLowerCase() },
+        categories: { id: "smartphones", name: "Smartphones", slug: "smartphones" },
+      }));
+      const filteredVendor = mappedVendorItems.filter((item) => {
+        if (filters.search && !item.title.toLowerCase().includes(filters.search.toLowerCase())) return false;
+        if (filters.min !== undefined && item.price < filters.min) return false;
+        if (filters.max !== undefined && item.price > filters.max) return false;
+        if (filters.brand && item.brands?.slug !== filters.brand.toLowerCase()) return false;
+        return true;
+      });
+      items = [...filteredVendor, ...items];
+    } catch {
+      // Keep Supabase catalog functional even if Firestore query is unavailable
+    }
+  }
+
   if (filters.brands && filters.brands.length > 0) {
     items = items.filter((p) => p.brands?.slug && filters.brands!.includes(p.brands.slug));
   }
@@ -167,6 +204,39 @@ export async function fetchProducts(
 }
 
 export async function fetchProductBySlug(slug: string) {
+  if (typeof window !== "undefined" && slug.startsWith("lst-")) {
+    try {
+      const { doc, getDoc } = await import("firebase/firestore");
+      const { db } = await import("@/lib/firebase");
+      const snap = await getDoc(doc(db, "vendor_listings", slug));
+      if (snap.exists()) {
+        const d = snap.data() as Record<string, unknown>;
+        return {
+          id: snap.id,
+          title: String(d.title ?? ""),
+          slug: snap.id,
+          description: typeof d.description === "string" ? d.description : null,
+          price: Number(d.price ?? 0),
+          currency: String(d.currency ?? "XOF"),
+          stock: Number(d.stock ?? 0),
+          ram: typeof d.ram === "string" ? d.ram : null,
+          memory: typeof d.memory === "string" ? d.memory : null,
+          camera_specs: typeof d.camera === "string" ? d.camera : null,
+          sales_count: 0,
+          rating: 5,
+          shop_id: String(d.vendorId ?? ""),
+          created_at: new Date().toISOString(),
+          product_images: typeof d.imageUrl === "string" ? [{ url: d.imageUrl, sort_order: 0 }] : null,
+          shops: { id: String(d.vendorId ?? ""), name: String(d.shopName ?? "Boutique"), slug: String(d.vendorId ?? "") },
+          brands: { id: String(d.brand ?? "").toLowerCase(), name: String(d.brand ?? "Smartphone"), slug: String(d.brand ?? "").toLowerCase() },
+          categories: { id: "smartphones", name: "Smartphones", slug: "smartphones" },
+        } as CatalogProduct & { sku?: string | null; dimensions?: string | null; weight_g?: number | null; video_url?: string | null; views_count?: number };
+      }
+    } catch {
+      // Fall through to Supabase lookup
+    }
+  }
+
   const { data, error } = await supabase
     .from("products")
     .select(

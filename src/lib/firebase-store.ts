@@ -415,3 +415,118 @@ export async function setSystemStatus(
     handleFirestoreError(error, OperationType.WRITE, path);
   }
 }
+
+export interface VendorListingRecord {
+  id: string;
+  vendorId: string;
+  shopName: string;
+  title: string;
+  brand: string;
+  price: number;
+  currency: string;
+  stock: number;
+  ram?: string;
+  memory?: string;
+  camera?: string;
+  description?: string;
+  imageUrl: string;
+  status: "active" | "paused";
+  createdAt?: Date | null;
+}
+
+export async function createFirestoreVendorListing(
+  uid: string,
+  input: Omit<VendorListingRecord, "id" | "vendorId" | "createdAt">,
+): Promise<string> {
+  const listingId = sanitizeId(`lst-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`);
+  const path = `vendor_listings/${listingId}`;
+  try {
+    const payload: Record<string, unknown> = {
+      vendorId: sanitizeId(uid),
+      shopName: input.shopName.trim().slice(0, 120) || "Boutique PHONEPAY",
+      title: input.title.trim().slice(0, 160),
+      brand: input.brand.trim().slice(0, 60) || "Smartphone",
+      price: Math.max(0, Number(input.price)),
+      currency: (input.currency || "XOF").slice(0, 10),
+      stock: Math.min(9999, Math.max(0, Math.round(input.stock))),
+      imageUrl: input.imageUrl.trim().slice(0, 500),
+      status: input.status === "paused" ? "paused" : "active",
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    };
+    if (input.ram?.trim()) payload.ram = input.ram.trim().slice(0, 32);
+    if (input.memory?.trim()) payload.memory = input.memory.trim().slice(0, 32);
+    if (input.camera?.trim()) payload.camera = input.camera.trim().slice(0, 80);
+    if (input.description?.trim()) payload.description = input.description.trim().slice(0, 1000);
+
+    const batch = writeBatch(db);
+    batch.set(doc(db, "vendor_listings", listingId), payload);
+    await batch.commit();
+    return listingId;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+function mapVendorListingDoc(id: string, data: Record<string, unknown>): VendorListingRecord {
+  const rawCreated = data.createdAt as { toDate?: () => Date } | undefined;
+  return {
+    id,
+    vendorId: String(data.vendorId ?? ""),
+    shopName: String(data.shopName ?? ""),
+    title: String(data.title ?? ""),
+    brand: String(data.brand ?? ""),
+    price: Number(data.price ?? 0),
+    currency: String(data.currency ?? "XOF"),
+    stock: Number(data.stock ?? 0),
+    ram: typeof data.ram === "string" ? data.ram : undefined,
+    memory: typeof data.memory === "string" ? data.memory : undefined,
+    camera: typeof data.camera === "string" ? data.camera : undefined,
+    description: typeof data.description === "string" ? data.description : undefined,
+    imageUrl: String(data.imageUrl ?? ""),
+    status: data.status === "paused" ? "paused" : "active",
+    createdAt: rawCreated?.toDate ? rawCreated.toDate() : null,
+  };
+}
+
+export async function fetchVendorListingsByOwner(uid: string): Promise<VendorListingRecord[]> {
+  const path = "vendor_listings";
+  try {
+    const { where } = await import("firebase/firestore");
+    const q = query(
+      collection(db, "vendor_listings"),
+      where("vendorId", "==", sanitizeId(uid)),
+      limit(50),
+    );
+    const snap = await getDocs(q);
+    return snap.docs.map((d) => mapVendorListingDoc(d.id, d.data() as Record<string, unknown>));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function fetchActiveVendorListings(maxItems = 50): Promise<VendorListingRecord[]> {
+  const path = "vendor_listings";
+  try {
+    const { where } = await import("firebase/firestore");
+    const q = query(
+      collection(db, "vendor_listings"),
+      where("status", "==", "active"),
+      limit(Math.min(100, Math.max(1, maxItems))),
+    );
+    const snap = await getDocs(q);
+    return snap.docs.map((d) => mapVendorListingDoc(d.id, d.data() as Record<string, unknown>));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function deleteFirestoreVendorListing(listingId: string): Promise<void> {
+  const safeId = sanitizeId(listingId);
+  const path = `vendor_listings/${safeId}`;
+  try {
+    await deleteDoc(doc(db, "vendor_listings", safeId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}

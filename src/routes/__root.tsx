@@ -20,6 +20,7 @@ import { onAuthStateChanged } from "firebase/auth";
 import { auth, testConnection } from "@/lib/firebase";
 import { useAppStatus } from "@/hooks/use-app-status";
 import { useAuth } from "@/hooks/use-auth";
+import { useAdminSession } from "@/hooks/use-admin-session";
 
 function NotFoundComponent() {
   return (
@@ -124,6 +125,7 @@ function RootComponent() {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const appStatus = useAppStatus();
   const { hasRole, loading: authLoading } = useAuth();
+  const { isPasswordAdmin } = useAdminSession();
 
   useEffect(() => {
     void testConnection();
@@ -142,7 +144,7 @@ function RootComponent() {
     };
   }, [router, queryClient]);
 
-  const isAdmin = hasRole("admin");
+  const isAdmin = hasRole("admin") || isPasswordAdmin;
   const isControlRoute = pathname.startsWith("/admin") || pathname.startsWith("/auth");
   const showLockdownScreen = !appStatus.isActive && !isControlRoute && !authLoading && !isAdmin;
 
@@ -181,7 +183,7 @@ function RootComponent() {
             </p>
             <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
               <Button asChild variant="outline" size="sm" className="whitespace-nowrap shrink-0">
-                <Link to="/auth" search={{ next: "/admin" }}>
+                <Link to="/admin">
                   <Shield className="mr-1.5 h-4 w-4" />
                   Accès Administrateur
                 </Link>

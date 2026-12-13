@@ -316,6 +316,91 @@
         }
       },
       "required": ["isActive", "reason", "updatedBy", "createdAt", "updatedAt"]
+    },
+    "VendorListing": {
+      "title": "VendorListing",
+      "description": "Smartphone or accessory merchandise published by a vendor with product photo URL.",
+      "type": "object",
+      "properties": {
+        "vendorId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "shopName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "title": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 160
+        },
+        "brand": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "price": {
+          "type": "number"
+        },
+        "currency": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 10
+        },
+        "stock": {
+          "type": "integer"
+        },
+        "ram": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "memory": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "camera": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "imageUrl": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "paused"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "vendorId",
+        "shopName",
+        "title",
+        "brand",
+        "price",
+        "currency",
+        "stock",
+        "imageUrl",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -360,6 +445,12 @@
         "$ref": "#/entities/SystemStatus"
       },
       "description": "Global application availability and cyber-lockdown status document ('status')."
+    },
+    "/vendor_listings/{listingId}": {
+      "schema": {
+        "$ref": "#/entities/VendorListing"
+      },
+      "description": "Vendor-published smartphone and accessory listings with photo URLs."
     }
   }
 }

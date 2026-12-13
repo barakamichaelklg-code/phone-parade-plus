@@ -81,13 +81,37 @@ export function useCart() {
       if (!user) throw new Error("auth");
 
       if (authProvider === "firebase") {
-        const { data: prodData, error: prodErr } = await supabase
-          .from("products")
-          .select(PRODUCT_SELECT)
-          .eq("id", productId)
-          .maybeSingle();
-        if (prodErr) throw prodErr;
-        const prod = prodData as unknown as CatalogProduct | null;
+        let prod: CatalogProduct | null = null;
+        if (productId.startsWith("lst-")) {
+          const { doc, getDoc } = await import("firebase/firestore");
+          const { db } = await import("@/lib/firebase");
+          const snap = await getDoc(doc(db, "vendor_listings", productId));
+          if (snap.exists()) {
+            const d = snap.data() as Record<string, unknown>;
+            prod = {
+              id: snap.id,
+              title: String(d.title ?? ""),
+              slug: snap.id,
+              price: Number(d.price ?? 0),
+              currency: String(d.currency ?? "XOF"),
+              stock: Number(d.stock ?? 0),
+              sales_count: 0,
+              shop_id: String(d.vendorId ?? ""),
+              created_at: new Date().toISOString(),
+              product_images: typeof d.imageUrl === "string" ? [{ url: d.imageUrl, sort_order: 0 }] : null,
+              shops: { id: String(d.vendorId ?? ""), name: String(d.shopName ?? "Boutique"), slug: String(d.vendorId ?? "") },
+            };
+          }
+        }
+        if (!prod) {
+          const { data: prodData, error: prodErr } = await supabase
+            .from("products")
+            .select(PRODUCT_SELECT)
+            .eq("id", productId)
+            .maybeSingle();
+          if (prodErr) throw prodErr;
+          prod = prodData as unknown as CatalogProduct | null;
+        }
         if (!prod) throw new Error("Produit introuvable");
 
         await upsertFirestoreCartItem(user.id, {

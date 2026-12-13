@@ -1,8 +1,9 @@
 import { Link, useNavigate } from "@tanstack/react-router";
-import { Smartphone, ShoppingCart, User as UserIcon, LogOut, LayoutDashboard, Search, Shield } from "lucide-react";
+import { Smartphone, ShoppingCart, User as UserIcon, LogOut, LayoutDashboard, Search, Shield, Store } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/hooks/use-auth";
 import { useCart } from "@/hooks/use-cart";
+import { useAdminSession } from "@/hooks/use-admin-session";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   DropdownMenu,
@@ -15,11 +16,12 @@ import {
 
 export function SiteHeader() {
   const { user, primaryRole, hasRole, loading, signOut } = useAuth();
+  const { isPasswordAdmin } = useAdminSession();
   const { count } = useCart();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
 
-  const isAdmin = hasRole("admin");
+  const isAdmin = hasRole("admin") || isPasswordAdmin;
   const dashboardPath =
     primaryRole === "admin" ? "/admin" :
     primaryRole === "vendor" ? "/vendor" : "/account";
@@ -66,17 +68,9 @@ export function SiteHeader() {
               )}
             </Link>
           </Button>
-          {!loading && isAdmin && (
+          {(isAdmin || (!loading && !user)) && (
             <Button asChild variant="outline" size="sm" className="whitespace-nowrap shrink-0">
               <Link to="/admin">
-                <Shield className="mr-1.5 h-4 w-4" />
-                Admin
-              </Link>
-            </Button>
-          )}
-          {!loading && !user && (
-            <Button asChild variant="outline" size="sm" className="whitespace-nowrap shrink-0">
-              <Link to="/auth" search={{ next: "/admin" }}>
                 <Shield className="mr-1.5 h-4 w-4" />
                 Admin
               </Link>
@@ -94,6 +88,9 @@ export function SiteHeader() {
                 <DropdownMenuSeparator />
                 <DropdownMenuItem onClick={() => navigate({ to: dashboardPath })}>
                   <LayoutDashboard className="mr-2 h-4 w-4" /> Mon espace
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => navigate({ to: "/vendor" })}>
+                  <Store className="mr-2 h-4 w-4" /> Publier une marchandise
                 </DropdownMenuItem>
                 {isAdmin && (
                   <DropdownMenuItem onClick={() => navigate({ to: "/admin" })}>

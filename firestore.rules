@@ -231,6 +231,67 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidVendorListing(data) {
+      return data.keys().hasAll([
+          'vendorId',
+          'shopName',
+          'title',
+          'brand',
+          'price',
+          'currency',
+          'stock',
+          'imageUrl',
+          'status',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'vendorId',
+          'shopName',
+          'title',
+          'brand',
+          'price',
+          'currency',
+          'stock',
+          'ram',
+          'memory',
+          'camera',
+          'description',
+          'imageUrl',
+          'status',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidId(data.vendorId)
+        && data.shopName is string
+        && data.shopName.size() >= 2
+        && data.shopName.size() <= 120
+        && data.title is string
+        && data.title.size() >= 2
+        && data.title.size() <= 160
+        && data.brand is string
+        && data.brand.size() >= 1
+        && data.brand.size() <= 60
+        && data.price is number
+        && data.price >= 0
+        && data.currency is string
+        && data.currency.size() >= 1
+        && data.currency.size() <= 10
+        && data.stock is int
+        && data.stock >= 0
+        && data.stock <= 9999
+        && (!('ram' in data) || (data.ram is string && data.ram.size() <= 32))
+        && (!('memory' in data) || (data.memory is string && data.memory.size() <= 32))
+        && (!('camera' in data) || (data.camera is string && data.camera.size() <= 80))
+        && (!('description' in data) || (data.description is string && data.description.size() <= 1000))
+        && data.imageUrl is string
+        && data.imageUrl.size() >= 1
+        && data.imageUrl.size() <= 500
+        && data.status in ['active', 'paused']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
     // Global application status kill-switch (publicly readable 'status' doc, admin-only writes)
     match /system/{docId} {
       allow get: if isValidId(docId) && docId == 'status';
@@ -251,6 +312,49 @@ service cloud.firestore {
         && incoming().updatedBy == request.auth.uid
         && incoming().diff(existing()).affectedKeys().hasOnly(['isActive', 'reason', 'updatedBy', 'updatedAt']);
       allow delete: if false;
+    }
+
+    // Vendor merchandise listings with product photos
+    match /vendor_listings/{listingId} {
+      allow get: if isValidId(listingId) && resource != null && (
+        existing().status == 'active' || isOwner(existing().vendorId) || isAdmin()
+      );
+      allow list: if existing().status == 'active'
+        || (isVerifiedUser() && existing().vendorId == request.auth.uid)
+        || isAdmin();
+      allow create: if isSignedIn()
+        && isValidId(listingId)
+        && isValidVendorListing(incoming())
+        && isValidTimestampOnCreate(incoming())
+        && isVerifiedUser()
+        && incoming().vendorId == request.auth.uid;
+      allow update: if isSignedIn()
+        && isValidId(listingId)
+        && isValidVendorListing(incoming())
+        && isValidTimestampOnUpdate(incoming())
+        && (
+          isAdmin()
+          || (
+            isOwner(existing().vendorId)
+            && incoming().vendorId == existing().vendorId
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'shopName',
+              'title',
+              'brand',
+              'price',
+              'currency',
+              'stock',
+              'ram',
+              'memory',
+              'camera',
+              'description',
+              'imageUrl',
+              'status',
+              'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isValidId(listingId) && (isOwner(existing().vendorId) || isAdmin());
     }
 
     // Admin membership documents (read-only from client SDK)
